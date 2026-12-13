@@ -602,20 +602,23 @@
   // 2. 遊戲完整資料庫：稀有度、武器庫、插槽、十階進化、專精形態、進化樹、十大星域
   // ============================================================================
   const RARITY = {
-    common:    { name: '普通', color: '#94a3b8', mult: 1.0 },
-    rare:      { name: '稀有', color: '#38bdf8', mult: 1.38 },
-    epic:      { name: '史詩', color: '#c084fc', mult: 1.85 },
-    legendary: { name: '傳說', color: '#fbbf24', mult: 2.55 }
+      common:    { name: '普通', color: '#94a3b8', mult: 1.0,  salvageDust: 12,  salvageEvo: 0 },
+    rare:      { name: '稀有', color: '#38bdf8', mult: 1.38, salvageDust: 35,  salvageEvo: 0 },
+    epic:      { name: '史詩', color: '#c084fc', mult: 1.85, salvageDust: 90,  salvageEvo: 0 },
+    legendary: { name: '傳說', color: '#fbbf24', mult: 2.55, salvageDust: 240, salvageEvo: 1 }
   };
 
   const WEAPON_ARCHETYPES = [
-    { id: 'pulse',   name: '脈衝雷射砲',     icon: '⚡', baseDmg: 22, cooldown: 0.22, desc: '高速連發高能雷射束，單體精準輸出穩定。' },
-    { id: 'twin',    name: '雙子電漿機砲',   icon: '💠', baseDmg: 15, cooldown: 0.24, desc: '同時發射兩道高熱電漿光束，彈幕覆蓋更廣。' },
-    { id: 'spread',  name: '離子五向散射砲', icon: '🔱', baseDmg: 13, cooldown: 0.36, desc: '向扇形區域傾瀉五枚離子星核，近距離爆發極高。' },
-    { id: 'missile', name: '蜂群追蹤飛彈',   icon: '🚀', baseDmg: 26, cooldown: 0.45, desc: '發射兩枚智慧追蹤飛彈，自動鎖定最近敵艦引爆。' },
-    { id: 'railgun', name: '高能貫穿磁軌砲', icon: '☄️', baseDmg: 48, cooldown: 0.65, desc: '極速電磁光矛，可直線貫穿最多 6 名敵方單位！' },
-    { id: 'tesla',   name: '連鎖電弧發生器', icon: '🌩️', baseDmg: 28, cooldown: 0.42, desc: '命中目標後釋放高壓閃電，在敵群間連續彈跳 3 次。' },
-    { id: 'solar',   name: '創世太陽神砲',   icon: '☀️', baseDmg: 65, cooldown: 0.78, desc: '發射微型恆星火球，命中後產生大範圍日冕熱核爆炸！' }
+    { id: 'pulse',      name: '脈衝雷射砲',       icon: '⚡', baseDmg: 22, cooldown: 0.22, desc: '高速連發高能雷射束，單體精準輸出穩定。' },
+    { id: 'twin',       name: '雙子電漿機砲',     icon: '💠', baseDmg: 15, cooldown: 0.24, desc: '同時發射兩道高熱電漿光束，彈幕覆蓋更廣。' },
+    { id: 'spread',     name: '離子五向散射砲',   icon: '🔱', baseDmg: 13, cooldown: 0.36, desc: '向扇形區域傾瀉五枚離子星核，近距離爆發極高。' },
+    { id: 'missile',    name: '蜂群追蹤飛彈',     icon: '🚀', baseDmg: 26, cooldown: 0.45, desc: '發射兩枚智慧追蹤飛彈，自動鎖定最近敵艦引爆。' },
+    { id: 'cryo',       name: '絕對零度冰晶砲',   icon: '❄️', baseDmg: 19, cooldown: 0.34, desc: '三連發極寒光矛，使敵艦減速 45% 並碎裂出追蹤冰錐！' },
+    { id: 'railgun',    name: '高能貫穿磁軌砲',   icon: '☄️', baseDmg: 48, cooldown: 0.65, desc: '極速電磁光矛，可直線貫穿最多 6 名敵方單位！' },
+    { id: 'tesla',      name: '連鎖電弧發生器',   icon: '🌩️', baseDmg: 28, cooldown: 0.42, desc: '命中目標後釋放高壓閃電，在敵群間連續彈跳 3 次。' },
+    { id: 'nova_blade', name: '星辰光刃斬擊波',   icon: '🌙', baseDmg: 36, cooldown: 0.48, desc: '揮出寬幅月牙等離子光刃，貫穿敵群並消融敵方子彈！' },
+    { id: 'solar',      name: '創世太陽神砲',     icon: '☀️', baseDmg: 65, cooldown: 0.78, desc: '發射微型恆星火球，命中後產生大範圍日冕熱核爆炸！' },
+    { id: 'vortex',     name: '黑洞奇點引力砲',   icon: '🕳️', baseDmg: 24, cooldown: 0.92, desc: '釋放微型黑洞奇點，持續牽引周圍敵機撕裂並引發坍縮爆炸！' }
   ];
 
   const SLOT_META = [
