@@ -1,0 +1,3118 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>星際進化：宇宙飛船進化論 3.0</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Orbitron:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+      touch-action: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #04060e;
+      font-family: 'Noto Sans TC', sans-serif;
+      color: #f8fafc;
+    }
+    .font-sci {
+      font-family: 'Orbitron', 'Noto Sans TC', sans-serif;
+    }
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    .glass-panel {
+      background: rgba(10, 16, 34, 0.84);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), inset 0 0 16px rgba(56, 189, 248, 0.08);
+    }
+    .glass-btn {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.24), rgba(59, 130, 246, 0.14));
+      border: 1px solid rgba(56, 189, 248, 0.45);
+      transition: all 0.16s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .glass-btn:hover:not(:disabled) {
+      background: linear-gradient(135deg, rgba(14, 165, 233, 0.42), rgba(99, 102, 241, 0.32));
+      border-color: #7dd3fc;
+      transform: translateY(-2px);
+      box-shadow: 0 0 18px rgba(56, 189, 248, 0.45);
+    }
+    .glass-btn:active:not(:disabled) {
+      transform: scale(0.96);
+    }
+    .glass-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      border-color: rgba(148, 163, 184, 0.2);
+    }
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 12px rgba(245, 158, 11, 0.45); }
+      50% { box-shadow: 0 0 26px rgba(245, 158, 11, 0.95); }
+    }
+    .nova-ready {
+      animation: pulseGlow 1.5s infinite;
+      border-color: #fbbf24 !important;
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.38), rgba(217, 70, 239, 0.38)) !important;
+    }
+    .custom-scroll::-webkit-scrollbar {
+      width: 5px;
+    }
+    .custom-scroll::-webkit-scrollbar-track {
+      background: rgba(15, 23, 42, 0.5);
+    }
+    .custom-scroll::-webkit-scrollbar-thumb {
+      background: rgba(56, 189, 248, 0.45);
+      border-radius: 999px;
+    }
+  </style>
+</head>
+<body class="relative w-screen h-screen overflow-hidden">
+
+  <!-- 主遊戲畫布 -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- ==================== 頂部 HUD 狀態列 ==================== -->
+  <div id="hudTop" class="hidden fixed top-0 left-0 right-0 z-20 p-2 sm:p-3.5 pointer-events-none flex flex-col gap-2">
+    <div class="max-w-7xl w-full mx-auto flex flex-wrap items-center justify-between gap-2">
+
+      <!-- 左側：飛船等級、形態與血量護盾 -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex-1 min-w-[235px] max-w-md pointer-events-auto">
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span id="hudStageBadge" class="font-sci text-xs font-black px-2 py-0.5 rounded-md bg-sky-500/30 text-sky-300 border border-sky-400/40 shrink-0">LV.1</span>
+            <span id="hudStageName" class="text-xs sm:text-sm font-bold tracking-wide text-white truncate">微型偵察艇</span>
+            <span id="hudSpecTag" class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-600 shrink-0">標準均衡</span>
+          </div>
+          <span id="hudExpText" class="font-sci text-[11px] text-sky-300 font-semibold shrink-0">0 / 350</span>
+        </div>
+        <!-- 經驗值條 -->
+        <div class="w-full h-2 bg-slate-900/90 rounded-full overflow-hidden border border-slate-700/80 p-0.5">
+          <div id="hudExpBar" class="h-full rounded-full bg-gradient-to-r from-cyan-400 via-blue-500 to-fuchsia-500 transition-all duration-200" style="width: 0%;"></div>
+        </div>
+        <!-- 裝甲與護盾 -->
+        <div class="grid grid-cols-2 gap-2 mt-1.5">
+          <div>
+            <div class="flex justify-between text-[10px] text-emerald-300 mb-0.5">
+              <span>核心裝甲</span>
+              <span id="hudHpText" class="font-sci">120/120</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+              <div id="hudHpBar" class="h-full bg-gradient-to-r from-emerald-500 to-teal-300 transition-all duration-150" style="width: 100%;"></div>
+            </div>
+          </div>
+          <div>
+            <div class="flex justify-between text-[10px] text-cyan-300 mb-0.5">
+              <span>能量護盾</span>
+              <span id="hudShieldText" class="font-sci">60/60</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+              <div id="hudShieldBar" class="h-full bg-gradient-to-r from-sky-500 to-indigo-400 transition-all duration-150" style="width: 100%;"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 中央：星域、關卡進度、星塵與積分 -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 flex items-center gap-3 sm:gap-5 pointer-events-auto">
+        <div class="text-center">
+          <div id="hudSectorStage" class="font-sci text-[10px] text-amber-300 font-bold">STAGE 1 / 10</div>
+          <div id="hudSectorName" class="text-xs sm:text-sm font-black text-cyan-300">蔚藍星雲邊境</div>
+        </div>
+        <div class="h-6 w-px bg-slate-700/70"></div>
+        <div class="text-center">
+          <div class="text-[10px] text-slate-400">星塵</div>
+          <div class="flex items-center justify-center gap-1 font-sci text-sm sm:text-base font-black text-yellow-300">
+            <span>✦</span><span id="hudStardust">20</span>
+          </div>
+        </div>
+        <div class="h-6 w-px bg-slate-700/70 hidden md:block"></div>
+        <div class="text-center hidden md:block">
+          <div class="text-[10px] text-slate-400">戰績積分</div>
+          <div id="hudScore" class="font-sci text-sm sm:text-base font-bold text-white">0</div>
+        </div>
+      </div>
+
+      <!-- 右側：四大互動按鈕 -->
+      <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto flex-wrap">
+        <button id="btnOpenMorph" title="自由選擇進化形態 (C)" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-amber-200 border-amber-400/50 relative cursor-pointer">
+          <span class="text-base">🛸</span>
+          <span class="hidden sm:inline">形態選擇</span>
+          <span id="morphUnlockBadge" class="hidden absolute -top-1.5 -right-1.5 px-1.5 py-0.5 rounded-full bg-amber-500 text-slate-950 font-sci text-[9px] font-black animate-bounce">NEW</span>
+        </button>
+
+        <button id="btnOpenArsenal" title="自由裝配武器 (I)" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-emerald-200 border-emerald-400/50 relative cursor-pointer">
+          <span class="text-base">🔫</span>
+          <span class="hidden sm:inline">軍械庫</span>
+          <span id="newWeaponBadge" class="hidden absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-rose-500 text-white font-sci text-[10px] font-black flex items-center justify-center animate-bounce">!</span>
+        </button>
+
+        <button id="btnOpenStarMap" title="星域躍遷星圖 (M)" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-purple-200 border-purple-400/50 cursor-pointer">
+          <span class="text-base">🌌</span>
+          <span class="hidden sm:inline">星域圖</span>
+        </button>
+
+        <button id="btnOpenEvoTree" title="星際進化樹加點 (P)" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-sky-200 relative cursor-pointer">
+          <span class="text-base">🧬</span>
+          <span class="hidden sm:inline">進化樹</span>
+          <span id="evoPointBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-fuchsia-500 text-white font-sci text-[10px] font-black flex items-center justify-center shadow-[0_0_10px_#d946ef] animate-bounce">1</span>
+        </button>
+
+        <button id="btnMute" title="音效開關" class="glass-btn rounded-xl p-2 text-base text-sky-200 cursor-pointer">🔊</button>
+      </div>
+    </div>
+
+    <!-- BOSS 專屬血條 -->
+    <div id="bossHudContainer" class="hidden max-w-xl w-full mx-auto glass-panel rounded-xl px-4 py-2 border-rose-500/60 shadow-[0_0_25px_rgba(244,63,94,0.3)]">
+      <div class="flex justify-between items-center text-xs font-bold mb-1">
+        <span id="bossNameText" class="text-rose-300 tracking-wider">⚠️ 星域守護巨獸</span>
+        <span id="bossHpText" class="font-sci text-rose-200">100%</span>
+      </div>
+      <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-rose-500/40">
+        <div id="bossHpBar" class="h-full bg-gradient-to-r from-rose-600 via-orange-500 to-amber-400 transition-all duration-100" style="width: 100%;"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 動態通知橫幅 -->
+  <div id="bannerToast" class="hidden fixed top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none text-center w-[92%] max-w-lg">
+    <div class="glass-panel rounded-2xl px-5 py-3 border-amber-400/60 shadow-[0_0_30px_rgba(251,191,36,0.35)]">
+      <div id="bannerSub" class="font-sci text-[10px] tracking-[0.22em] text-amber-300 uppercase">SYSTEM ALERT</div>
+      <div id="bannerTitle" class="text-lg sm:text-xl font-black text-white mt-0.5">進化成功！</div>
+      <div id="bannerDesc" class="text-xs text-sky-200 mt-1">解鎖全新武器插槽與艦體裝甲</div>
+    </div>
+  </div>
+
+  <!-- ==================== 底部即時強化與大招列 ==================== -->
+  <div id="hudBottom" class="hidden fixed bottom-0 left-0 right-0 z-20 p-2 sm:p-3.5 pointer-events-none">
+    <div class="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+      <div class="grid grid-cols-4 gap-1.5 sm:gap-2 flex-1 pointer-events-auto">
+        <button id="upgPower" class="glass-btn rounded-xl p-1.5 sm:p-2 text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-[11px] sm:text-xs font-bold text-rose-300">🔥 火力</span>
+            <span id="lvlPower" class="font-sci text-[10px] text-slate-300">Lv.1</span>
+          </div>
+          <div class="font-sci text-[10px] sm:text-xs font-bold text-yellow-300 mt-0.5">✦ <span id="costPower">15</span></div>
+        </button>
+
+        <button id="upgRate" class="glass-btn rounded-xl p-1.5 sm:p-2 text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-[11px] sm:text-xs font-bold text-cyan-300">⚡ 射速</span>
+            <span id="lvlRate" class="font-sci text-[10px] text-slate-300">Lv.1</span>
+          </div>
+          <div class="font-sci text-[10px] sm:text-xs font-bold text-yellow-300 mt-0.5">✦ <span id="costRate">15</span></div>
+        </button>
+
+        <button id="upgShield" class="glass-btn rounded-xl p-1.5 sm:p-2 text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-[11px] sm:text-xs font-bold text-emerald-300">🛡️ 護盾</span>
+            <span id="lvlShield" class="font-sci text-[10px] text-slate-300">Lv.1</span>
+          </div>
+          <div class="font-sci text-[10px] sm:text-xs font-bold text-yellow-300 mt-0.5">✦ <span id="costShield">15</span></div>
+        </button>
+
+        <button id="upgMagnet" class="glass-btn rounded-xl p-1.5 sm:p-2 text-left flex flex-col justify-between cursor-pointer">
+          <div class="flex items-center justify-between w-full">
+            <span class="text-[11px] sm:text-xs font-bold text-purple-300">🧲 磁場</span>
+            <span id="lvlMagnet" class="font-sci text-[10px] text-slate-300">Lv.1</span>
+          </div>
+          <div class="font-sci text-[10px] sm:text-xs font-bold text-yellow-300 mt-0.5">✦ <span id="costMagnet">15</span></div>
+        </button>
+      </div>
+
+      <button id="btnUltimate" disabled class="glass-btn pointer-events-auto rounded-2xl px-3.5 py-2 sm:px-5 sm:py-2.5 flex items-center gap-2 shrink-0 cursor-pointer">
+        <span class="text-lg">💥</span>
+        <div class="text-left">
+          <div class="text-xs sm:text-sm font-black text-amber-300">超新星脈衝</div>
+          <div id="ultStatusText" class="font-sci text-[10px] text-slate-300">Lv.3 解鎖</div>
+        </div>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 初始主畫面 ==================== -->
+  <div id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm">
+    <div class="glass-panel rounded-3xl p-6 sm:p-9 max-w-2xl w-full text-center border-sky-400/40">
+      <div class="inline-block px-3 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 font-sci text-xs font-bold tracking-widest mb-3">
+        STAR EVOLUTION ODYSSEY 3.0
+      </div>
+      <h1 class="text-3xl sm:text-5xl font-black tracking-tight text-transparent bg-clip-text bg-gradient-to-r from-cyan-300 via-sky-200 to-fuchsia-300 mb-3">
+        星際進化：宇宙飛船進化論
+      </h1>
+      <p class="text-slate-300 text-xs sm:text-sm leading-relaxed mb-5 max-w-lg mx-auto">
+        駕駛初始偵察艇征戰十大星域、百道關卡！擊敗敵機掉落<span class="text-fuchsia-300 font-bold">基因進化點</span>與<span class="text-emerald-300 font-bold">傳說武器模組</span>，達到指定等級即可<span class="text-amber-300 font-bold">自由選擇專屬進化形態</span>！
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-left mb-6 text-xs">
+        <div class="bg-slate-900/75 rounded-2xl p-3 border border-slate-700/70">
+          <div class="font-bold text-amber-300 mb-1">🛸 達標自由轉職形態</div>
+          <p class="text-slate-400">達 Lv.3 / Lv.6 / Lv.9 可自由選擇「紅蓮強襲」、「泰坦壁壘」或「星靈母艦」形態！</p>
+        </div>
+        <div class="bg-slate-900/75 rounded-2xl p-3 border border-slate-700/70">
+          <div class="font-bold text-emerald-300 mb-1">🌌 10 大星域 × 100 關 Boss</div>
+          <p class="text-slate-400">每個星域設有 10 道關卡與專屬首領，擊破第 10 關主宰即可解鎖下片星域！</p>
+        </div>
+        <div class="bg-slate-900/75 rounded-2xl p-3 border border-slate-700/70">
+          <div class="font-bold text-fuchsia-300 mb-1">🧬 雙系進化樹 & 華麗彈道</div>
+          <p class="text-slate-400">打怪掉落進化點自由加點，搭配 7 種高能流光特效武器自由裝備。</p>
+        </div>
+      </div>
+
+      <button id="btnStartGame" class="w-full sm:w-auto px-10 py-4 rounded-2xl font-black text-base sm:text-lg text-slate-950 bg-gradient-to-r from-cyan-300 via-sky-400 to-indigo-400 hover:from-cyan-200 hover:to-indigo-300 shadow-[0_0_30px_rgba(56,189,248,0.6)] transition transform hover:scale-105 active:scale-95 cursor-pointer">
+        啟動曲速引擎・開始征戰
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== 視窗 1：等級達標・自由選擇進化形態 ==================== -->
+  <div id="morphModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl p-4 sm:p-6 max-w-5xl w-full max-h-[92vh] flex flex-col border-amber-400/50">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-700/80">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-black text-amber-300 flex items-center gap-2">
+            <span>🛸</span> 艦體進化形態選擇中心（自由轉職切換）
+          </h2>
+          <p class="text-xs text-slate-400">達到對應等級門檻（Lv.1 / Lv.3 / Lv.6 / Lv.9）即可自由選擇並切換成為該專屬專精形態！</p>
+        </div>
+        <button id="btnCloseMorph" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="overflow-y-auto custom-scroll py-4 flex-1">
+        <div id="morphCardsContainer" class="grid grid-cols-1 md:grid-cols-2 gap-4"></div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-700/80 flex justify-between items-center">
+        <span class="text-xs text-slate-300">當前艦體等級：<strong id="morphCurLvlText" class="font-sci text-cyan-300">Lv.1</strong>（升級後將解鎖更多高級形態）</span>
+        <button id="btnResumeMorph" class="px-6 py-2 rounded-xl bg-gradient-to-r from-amber-500 to-orange-600 text-slate-950 font-black text-sm cursor-pointer">
+          確認形態・返回星戰
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 視窗 2：軍械庫與武器裝配 ==================== -->
+  <div id="arsenalModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl p-4 sm:p-6 max-w-4xl w-full max-h-[90vh] flex flex-col border-emerald-400/40">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-700/80">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-black text-emerald-300 flex items-center gap-2">
+            <span>🔫</span> 星艦軍械庫・自由武器裝配
+          </h2>
+          <p class="text-xs text-slate-400">先點選左側「飛船插槽」，再點擊右側「武器庫存」進行裝備替換！</p>
+        </div>
+        <button id="btnCloseArsenal" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-4 py-4 overflow-y-auto custom-scroll flex-1">
+        <div class="md:col-span-5 flex flex-col gap-2.5">
+          <div class="text-xs font-bold text-sky-300 uppercase tracking-wider">飛船武裝插槽（隨等級解鎖）</div>
+          <div id="weaponSlotsContainer" class="flex flex-col gap-2.5"></div>
+        </div>
+
+        <div class="md:col-span-7 flex flex-col gap-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-bold text-amber-300 uppercase tracking-wider">已捕獲武器庫存 (<span id="invCountText">0</span>)</span>
+            <span class="text-[11px] text-slate-400">點擊武器即可裝備至選中插槽</span>
+          </div>
+          <div id="weaponInventoryContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[360px] overflow-y-auto custom-scroll pr-1"></div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-700/80 flex justify-end">
+        <button id="btnResumeArsenal" class="px-6 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-600 text-white font-bold text-sm cursor-pointer">
+          完成配裝・返回戰鬥
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 視窗 3：星域躍遷星圖 ==================== -->
+  <div id="starMapModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl p-4 sm:p-6 max-w-4xl w-full max-h-[90vh] flex flex-col border-purple-400/40">
+      <div class="flex items-center justify-between pb-3 border-b border-slate-700/80">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-black text-purple-300 flex items-center gap-2">
+            <span>🌌</span> 十大超空間星域躍遷圖（每星域 10 關・共 100 位 Boss）
+          </h2>
+          <p class="text-xs text-slate-400">每個星域皆有 10 道關卡與專屬關卡 Boss！擊破第 10 關終極主宰即可解鎖下一個星域！</p>
+        </div>
+        <button id="btnCloseStarMap" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+      </div>
+
+      <div id="sectorCardsContainer" class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 py-4 overflow-y-auto custom-scroll flex-1"></div>
+
+      <div class="pt-3 border-t border-slate-700/80 flex justify-between items-center">
+        <button id="btnSummonBossNow" class="px-4 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-200 font-bold text-xs cursor-pointer">
+          ⚠️ 立即召喚本關卡 Boss
+        </button>
+        <button id="btnResumeStarMap" class="px-6 py-2 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 text-white font-bold text-sm cursor-pointer">
+          關閉星圖
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 視窗 4：十階進化樹加點系統 ==================== -->
+  <div id="evoTreeModal" class="hidden fixed inset-0 z-40 flex items-center justify-center p-3 sm:p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl p-4 sm:p-6 max-w-5xl w-full max-h-[92vh] flex flex-col border-cyan-400/50">
+      <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-700/80">
+        <div>
+          <h2 class="text-lg sm:text-2xl font-black text-cyan-300 flex items-center gap-2">
+            <span>🧬</span> 星際戰艦進化樹・基因天賦加點
+          </h2>
+          <p class="text-xs text-slate-400">擊毀怪獸機率掉落【基因進化點】或累積經驗獲得點數，自由投資「十階艦體躍遷」與「雙系分岐天賦」！</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="bg-fuchsia-950/70 border border-fuchsia-400/60 rounded-xl px-3.5 py-1.5 flex items-center gap-2 shadow-[0_0_15px_rgba(217,70,239,0.25)]">
+            <span class="text-xs font-bold text-fuchsia-200">可用進化點：</span>
+            <span id="modalEvoPoints" class="font-sci text-lg font-black text-fuchsia-300">0</span>
+          </div>
+          <button id="btnCloseEvoTree" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold cursor-pointer">✕</button>
+        </div>
+      </div>
+
+      <div class="overflow-y-auto custom-scroll py-4 flex-1 pr-1">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">
+          <div class="lg:col-span-4 bg-rose-950/20 rounded-2xl p-3.5 border border-rose-500/35">
+            <div class="text-center mb-3 pb-2 border-b border-rose-500/30">
+              <div class="font-sci text-[10px] tracking-widest text-rose-400">BRANCH A : ANNIHILATION</div>
+              <div class="text-sm sm:text-base font-black text-rose-300">🔥 暴虐殲滅系分支</div>
+            </div>
+            <div id="branchAttackList" class="space-y-2.5"></div>
+          </div>
+
+          <div class="lg:col-span-4 bg-cyan-950/25 rounded-2xl p-3.5 border border-cyan-500/40">
+            <div class="text-center mb-3 pb-2 border-b border-cyan-500/30">
+              <div class="font-sci text-[10px] tracking-widest text-cyan-400">CORE EVOLUTION LINE</div>
+              <div class="text-sm sm:text-base font-black text-cyan-300">🚀 十階艦體主幹進化</div>
+            </div>
+            <div id="evoMainTrunkList" class="space-y-2 max-h-[420px] overflow-y-auto custom-scroll pr-1"></div>
+          </div>
+
+          <div class="lg:col-span-4 bg-indigo-950/25 rounded-2xl p-3.5 border border-indigo-500/35">
+            <div class="text-center mb-3 pb-2 border-b border-indigo-500/30">
+              <div class="font-sci text-[10px] tracking-widest text-indigo-400">BRANCH B : AEGIS MATRIX</div>
+              <div class="text-sm sm:text-base font-black text-indigo-300">🛡️ 星靈守護系分支</div>
+            </div>
+            <div id="branchDefenseList" class="space-y-2.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-700/80 flex flex-wrap justify-between items-center gap-2">
+        <div class="flex items-center gap-2">
+          <button id="btnResetTalents" class="px-3.5 py-2 rounded-xl bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-xs cursor-pointer">
+            ↺ 重置分支天賦點數
+          </button>
+          <button id="btnRestartFromModal" class="px-3.5 py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-500/50 text-rose-200 font-bold text-xs cursor-pointer">
+            重新開始征途
+          </button>
+        </div>
+        <button id="btnResumeEvoTree" class="px-6 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-sm cursor-pointer">
+          完成加點・繼續戰鬥
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== 戰敗結算畫面 ==================== -->
+  <div id="gameOverModal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-md">
+    <div class="glass-panel rounded-3xl p-6 sm:p-8 max-w-md w-full text-center border-rose-500/40">
+      <div class="w-16 h-16 mx-auto mb-3 rounded-2xl bg-rose-500/20 border border-rose-400/40 flex items-center justify-center text-3xl">💥</div>
+      <h2 class="text-2xl sm:text-3xl font-black text-rose-300 mb-1">艦體核心已損毀</h2>
+      <p id="gameOverSub" class="text-xs sm:text-sm text-slate-400 mb-5">你的星艦在深空遠征中壯烈隕落</p>
+
+      <div class="bg-slate-900/80 rounded-2xl p-4 border border-slate-700/80 grid grid-cols-2 gap-3 mb-6 text-left">
+        <div>
+          <div class="text-[11px] text-slate-400">最高進化階級</div>
+          <div id="finalStage" class="text-sm font-bold text-cyan-300">Lv.1 微型偵察艇</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">最終專精形態</div>
+          <div id="finalMorph" class="text-sm font-bold text-amber-300">標準均衡型</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">總作戰積分</div>
+          <div id="finalScore" class="font-sci text-base font-black text-white">0</div>
+        </div>
+        <div>
+          <div class="text-[11px] text-slate-400">擊毀敵艦總數</div>
+          <div id="finalKills" class="font-sci text-base font-black text-rose-300">0</div>
+        </div>
+      </div>
+
+      <button id="btnRestartGame" class="w-full py-3.5 rounded-2xl font-black text-base text-slate-950 bg-gradient-to-r from-cyan-300 to-blue-400 hover:from-cyan-200 hover:to-blue-300 shadow-[0_0_25px_rgba(56,189,248,0.5)] cursor-pointer">
+        重新整備艦隊・再次出擊
+      </button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  // ============================================================================
+  // 1. Web Audio API 程序化科幻音效引擎
+  // ============================================================================
+  class SoundEngine {
+    constructor() {
+      this.ctx = null;
+      this.muted = false;
+    }
+    init() {
+      if (!this.ctx) {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        this.ctx = new AudioCtx();
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    }
+    toggleMute() {
+      this.muted = !this.muted;
+      return this.muted;
+    }
+    playShoot(type = 'pulse') {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      if (type === 'railgun' || type === 'solar') {
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(110, now + 0.14);
+        gain.gain.setValueAtTime(0.055, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      } else if (type === 'missile') {
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(340, now);
+        osc.frequency.exponentialRampToValueAtTime(130, now + 0.11);
+        gain.gain.setValueAtTime(0.05, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
+      } else {
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(760, now);
+        osc.frequency.exponentialRampToValueAtTime(220, now + 0.06);
+        gain.gain.setValueAtTime(0.03, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+      }
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.15);
+    }
+    playExplosion(scale = 1) {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const duration = Math.min(0.65, 0.16 * scale);
+      const bufferSize = Math.floor(this.ctx.sampleRate * duration);
+      const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < bufferSize; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / bufferSize, 1.8);
+      }
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = buffer;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.setValueAtTime(360, now);
+      filter.frequency.exponentialRampToValueAtTime(55, now + duration);
+      const gain = this.ctx.createGain();
+      gain.gain.setValueAtTime(Math.min(0.24, 0.1 * scale), now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      noise.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.ctx.destination);
+      noise.start(now);
+    }
+    playPickup(type = 'exp') {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = type === 'weapon' || type === 'evopoint' ? 'triangle' : 'sine';
+      const baseFreq = type === 'stardust' ? 980 : (type === 'evopoint' ? 1150 : 740);
+      osc.frequency.setValueAtTime(baseFreq, now);
+      osc.frequency.setValueAtTime(baseFreq * 1.4, now + 0.045);
+      gain.gain.setValueAtTime(type === 'evopoint' ? 0.085 : 0.05, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.13);
+    }
+    playEvolution() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const notes = [330, 440, 554.37, 659.25, 880, 1108.73];
+      notes.forEach((freq, idx) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now + idx * 0.065);
+        gain.gain.setValueAtTime(0.075, now + idx * 0.065);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.065 + 0.35);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + idx * 0.065);
+        osc.stop(now + idx * 0.065 + 0.36);
+      });
+    }
+    playUpgrade() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(520, now);
+      osc.frequency.exponentialRampToValueAtTime(1040, now + 0.12);
+      gain.gain.setValueAtTime(0.07, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    }
+    playSupernova() {
+      if (this.muted || !this.ctx) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(200, now);
+      osc.frequency.exponentialRampToValueAtTime(38, now + 0.75);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.76);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.78);
+    }
+  }
+  const sound = new SoundEngine();
+
+  // ============================================================================
+  // 2. 遊戲完整資料庫：稀有度、武器庫、插槽、十階進化、專精形態、進化樹、十大星域
+  // ============================================================================
+  const RARITY = {
+    common:    { name: '普通', color: '#94a3b8', mult: 1.0 },
+    rare:      { name: '稀有', color: '#38bdf8', mult: 1.38 },
+    epic:      { name: '史詩', color: '#c084fc', mult: 1.85 },
+    legendary: { name: '傳說', color: '#fbbf24', mult: 2.55 }
+  };
+
+  const WEAPON_ARCHETYPES = [
+    { id: 'pulse',   name: '脈衝雷射砲',     icon: '⚡', baseDmg: 22, cooldown: 0.22, desc: '高速連發高能雷射束，單體精準輸出穩定。' },
+    { id: 'twin',    name: '雙子電漿機砲',   icon: '💠', baseDmg: 15, cooldown: 0.24, desc: '同時發射兩道高熱電漿光束，彈幕覆蓋更廣。' },
+    { id: 'spread',  name: '離子五向散射砲', icon: '🔱', baseDmg: 13, cooldown: 0.36, desc: '向扇形區域傾瀉五枚離子星核，近距離爆發極高。' },
+    { id: 'missile', name: '蜂群追蹤飛彈',   icon: '🚀', baseDmg: 26, cooldown: 0.45, desc: '發射兩枚智慧追蹤飛彈，自動鎖定最近敵艦引爆。' },
+    { id: 'railgun', name: '高能貫穿磁軌砲', icon: '☄️', baseDmg: 48, cooldown: 0.65, desc: '極速電磁光矛，可直線貫穿最多 6 名敵方單位！' },
+    { id: 'tesla',   name: '連鎖電弧發生器', icon: '🌩️', baseDmg: 28, cooldown: 0.42, desc: '命中目標後釋放高壓閃電，在敵群間連續彈跳 3 次。' },
+    { id: 'solar',   name: '創世太陽神砲',   icon: '☀️', baseDmg: 65, cooldown: 0.78, desc: '發射微型恆星火球，命中後產生大範圍日冕熱核爆炸！' }
+  ];
+
+  const SLOT_META = [
+    { key: 'main',      name: '主砲核心槽',   icon: '🎯', unlockStage: 1 },
+    { key: 'leftWing',  name: '左翼掛載槽',   icon: '🪽', unlockStage: 2 },
+    { key: 'rightWing', name: '右翼掛載槽',   icon: '🪽', unlockStage: 4 },
+    { key: 'core',      name: '天頂重砲槽',   icon: '👑', unlockStage: 7 }
+  ];
+
+  // 十階宇宙飛船主幹進化鏈（調慢進化節奏，讓每階段更有成長感）
+  const EVOLUTION_STAGES = [
+    { level: 1,  name: '微型偵察艇',       expRequired: 0,     hullColor: '#e2e8f0', trimColor: '#38bdf8', coreColor: '#7dd3fc', slotsUnlocked: ['main'], desc: '輕巧敏捷的基礎星際偵察艦，裝備單門主砲。' },
+    { level: 2,  name: '雙翼攔截機',       expRequired: 350,   hullColor: '#f1f5f9', trimColor: '#22d3ee', coreColor: '#67e8f9', slotsUnlocked: ['main', 'leftWing'], desc: '展開掠食者雙翼，解鎖【左翼武器掛載槽】。' },
+    { level: 3,  name: '重裝突擊艦',       expRequired: 920,   hullColor: '#e0f2fe', trimColor: '#60a5fa', coreColor: '#93c5fd', slotsUnlocked: ['main', 'leftWing'], desc: '達成 Lv.3！解鎖【超新星大招】與首個專精形態選擇！' },
+    { level: 4,  name: '幽靈隱形巡洋艦',   expRequired: 1850,  hullColor: '#ede9fe', trimColor: '#a78bfa', coreColor: '#c4b5fd', slotsUnlocked: ['main', 'leftWing', 'rightWing'], desc: '解鎖【右翼武器掛載槽】，三門武器齊射！' },
+    { level: 5,  name: '星際無畏戰艦',     expRequired: 3200,  hullColor: '#dbeafe', trimColor: '#818cf8', coreColor: '#a5b4fc', slotsUnlocked: ['main', 'leftWing', 'rightWing'], desc: '部署 2 台環繞自律光束無人機協同作戰。' },
+    { level: 6,  name: '烈陽聖殿護衛艦',   expRequired: 5100,  hullColor: '#fef3c7', trimColor: '#f59e0b', coreColor: '#fcd34d', slotsUnlocked: ['main', 'leftWing', 'rightWing'], desc: '達成 Lv.6！解鎖中階專精形態選擇，全武器威力 +25%！' },
+    { level: 7,  name: '虛空審判者',       expRequired: 7600,  hullColor: '#fae8ff', trimColor: '#d946ef', coreColor: '#f0abfc', slotsUnlocked: ['main', 'leftWing', 'rightWing', 'core'], desc: '解鎖終極【天頂重砲槽】，四門武器全開！' },
+    { level: 8,  name: '星辰泰坦母艦',     expRequired: 10800, hullColor: '#ecfdf5', trimColor: '#10b981', coreColor: '#6ee7b7', slotsUnlocked: ['main', 'leftWing', 'rightWing', 'core'], desc: '自律無人機升級至 4 台，形成全向交叉火力網。' },
+    { level: 9,  name: '天界熾天使戰艦',   expRequired: 14800, hullColor: '#fff1f2', trimColor: '#fb7185', coreColor: '#fda4af', slotsUnlocked: ['main', 'leftWing', 'rightWing', 'core'], desc: '達成 Lv.9！解鎖終極神話形態選擇！' },
+    { level: 10, name: '永恆星神・創世方舟', expRequired: 20000, hullColor: '#ffffff', trimColor: '#fbbf24', coreColor: '#fef08a', slotsUnlocked: ['main', 'leftWing', 'rightWing', 'core'], desc: '進化鏈頂點！雙重神聖星環與創世核心，主宰全宇宙！' }
+  ];
+
+  // 達到不同等級門檻可自由選擇成為的四大專精形態
+  const MORPH_FORMS = [
+    {
+      id: 'balanced',
+      name: '標準均衡型',
+      badge: 'LV.1 基礎形態',
+      reqLevel: 1,
+      icon: '💠',
+      accent: '#38bdf8',
+      perkTitle: '全能適應・均衡作戰核心',
+      perks: [
+        '各項攻防屬性均衡穩定，完美適應所有星域環境',
+        '保留戰艦原始星海塗裝與標準能量護盾'
+      ],
+      stats: { dmgMult: 1.0, fireRateMult: 1.0, critBonus: 0, shieldMult: 1.0, extraDrones: 0, dropBonus: 0 }
+    },
+    {
+      id: 'crimson_striker',
+      name: '紅蓮殲滅強襲型',
+      badge: 'LV.3 解鎖專精',
+      reqLevel: 3,
+      icon: '🔥',
+      accent: '#fb7185',
+      perkTitle: '極限超載・暴虐火力輸出',
+      perks: [
+        '全插槽武器射擊速度大幅提升 +32%',
+        '全武器基礎傷害 +22%，並額外獲得 +12% 暴擊率'
+      ],
+      stats: { dmgMult: 1.22, fireRateMult: 1.32, critBonus: 0.12, shieldMult: 1.0, extraDrones: 0, dropBonus: 0 }
+    },
+    {
+      id: 'titan_bastion',
+      name: '黃金泰坦壁壘型',
+      badge: 'LV.6 解鎖專精',
+      reqLevel: 6,
+      icon: '🛡️',
+      accent: '#f59e0b',
+      perkTitle: '絕對防禦・重裝震盪反擊',
+      perks: [
+        '最大能量護盾上限 +65%，護盾充能速度 +50%',
+        '每 5 秒自動釋放【泰坦震盪波】，震退周圍敵機並造成高額傷害'
+      ],
+      stats: { dmgMult: 1.08, fireRateMult: 1.0, critBonus: 0, shieldMult: 1.65, extraDrones: 0, dropBonus: 0 }
+    },
+    {
+      id: 'astral_sovereign',
+      name: '紫晶星靈母艦型',
+      badge: 'LV.9 解鎖神話',
+      reqLevel: 9,
+      icon: '👑',
+      accent: '#e879f9',
+      perkTitle: '浮游砲陣列・基因掠奪主宰',
+      perks: [
+        '額外召喚 +3 台自動追蹤雷射浮游砲環繞護航',
+        '怪獸掉落【基因進化點】與【傳說武器箱】機率大幅提升 +45%'
+      ],
+      stats: { dmgMult: 1.15, fireRateMult: 1.15, critBonus: 0.05, shieldMult: 1.2, extraDrones: 3, dropBonus: 0.45 }
+    }
+  ];
+
+  // 雙系分岐進化樹天賦節點
+  const TALENT_TREE_NODES = {
+    attack: [
+      { id: 'atk_overdrive', name: '高能武器超載', icon: '⚔️', maxRank: 5, cost: 1, reqStage: 1, desc: '每級提升全插槽武器基礎傷害 +15%。' },
+      { id: 'atk_crit',      name: '弱點精準打擊', icon: '🎯', maxRank: 5, cost: 1, reqStage: 2, reqNode: 'atk_overdrive', desc: '每級增加 8% 暴擊機率，暴擊造成 2.2 倍毀滅傷害！' },
+      { id: 'atk_siphon',    name: '獵殺能量汲取', icon: '🩸', maxRank: 3, cost: 2, reqStage: 4, reqNode: 'atk_crit', desc: '每擊毀一艘敵機，立即回復 4 點 × 等級的能量護盾！' },
+      { id: 'atk_execute',   name: '終焉審判光束', icon: '☄️', maxRank: 3, cost: 2, reqStage: 6, reqNode: 'atk_siphon', desc: '對生命值低於 35% 的敵機與 Boss 造成額外 35% × 等級處決傷害！' }
+    ],
+    defense: [
+      { id: 'def_aegis',   name: '強化相位護盾', icon: '🛡️', maxRank: 5, cost: 1, reqStage: 1, desc: '每級提升最大護盾上限 +35 並加快護盾充能速度 12%。' },
+      { id: 'def_haste',   name: '量子冷卻矩陣', icon: '⚡', maxRank: 5, cost: 1, reqStage: 2, reqNode: 'def_aegis', desc: '每級縮減全武器射擊冷卻與超新星大招冷卻 7%。' },
+      { id: 'def_nanobot', name: '奈米裝甲自癒', icon: '💚', maxRank: 3, cost: 2, reqStage: 4, reqNode: 'def_haste', desc: '啟動奈米修復機器人，每秒自動恢復 2.5 × 等級裝甲值！' },
+      { id: 'def_fortune', name: '基因掠奪磁場', icon: '🧬', maxRank: 3, cost: 2, reqStage: 6, reqNode: 'def_nanobot', desc: '大幅提升怪獸掉落【基因進化點】與【稀有武器箱】機率 +20% × 等級！' }
+    ]
+  };
+
+  // 十大星域（原有 4 個 + 新增 6 個），每個星域包含 10 關與 10 位專屬關卡 Boss
+  const SECTORS = [
+    {
+      id: 0, name: '蔚藍星雲邊境', subtitle: 'SECTOR 01 // AZURE NEBULA', recLevel: 'Lv.1 - Lv.2',
+      bgTop: '#040817', bgBottom: '#0b1938', nebulaColor: 'rgba(14, 165, 233, 0.14)', accent: '#38bdf8',
+      enemyScale: 1.0,
+      bossTitles: ['星雲巡邏機・阿爾法', '軌道防禦塔・貝塔', '深空護衛艦・伽瑪', '磁力採礦船・德爾塔', '脈衝先鋒・艾普西隆', '雙翼突襲者・澤塔', '重裝哨戒艦・伊塔', '光束截擊者・西塔', '星雲指揮艦・約塔', '深空哨兵・泰坦巨像'],
+      bossBaseHp: 1200, bossRadius: 62, bossCore: '#e0f2fe',
+      desc: '適合新晉艦長試航的平靜星雲，共 10 道關卡與 10 尊星雲守衛 Boss。'
+    },
+    {
+      id: 1, name: '翡翠蟲群雨林', subtitle: 'SECTOR 02 // EMERALD SWARM', recLevel: 'Lv.2 - Lv.3',
+      bgTop: '#03140c', bgBottom: '#08291a', nebulaColor: 'rgba(16, 185, 129, 0.16)', accent: '#34d399',
+      enemyScale: 1.75,
+      bossTitles: ['孢子散播者', '酸液噴射蟲', '翡翠甲殼衛士', '寄生蜂巢艇', '毒霧編織者', '棘刺掠奪者', '共生母蟲體', '藤蔓纏繞者', '蟲群親衛長', '碧綠蟲皇・貝希摩斯'],
+      bossBaseHp: 2200, bossRadius: 66, bossCore: '#a7f3d0',
+      desc: '【新增星域】充滿有機孢子與高速生物戰機的翠綠星域，盛產散彈與飛彈武器。'
+    },
+    {
+      id: 2, name: '緋紅小行星帶', subtitle: 'SECTOR 03 // CRIMSON BELT', recLevel: 'Lv.3 - Lv.4',
+      bgTop: '#16050a', bgBottom: '#2d0a16', nebulaColor: 'rgba(244, 63, 94, 0.16)', accent: '#fb7185',
+      enemyScale: 2.9,
+      bossTitles: ['熔岩鑽探機', '赤紅爆破者', '隕鐵重裝艦', '烈焰熔爐艇', '焦土轟炸機', '紅蓮突擊艦', '火山核心衛', '血色處刑者', '煉獄戰列艦', '熔岩蟲巢・利維坦母艦'],
+      bossBaseHp: 3800, bossRadius: 70, bossCore: '#fecdd3',
+      desc: '高溫輻射的赤紅礦區，敵機火力猛烈，高機率掉落「稀有」與「史詩」武器！'
+    },
+    {
+      id: 3, name: '極寒冰晶深淵', subtitle: 'SECTOR 04 // GLACIAL ABYSS', recLevel: 'Lv.4 - Lv.5',
+      bgTop: '#04121c', bgBottom: '#0a2538', nebulaColor: 'rgba(34, 211, 238, 0.17)', accent: '#67e8f9',
+      enemyScale: 4.5,
+      bossTitles: ['霜凍偵察艦', '冰晶折射塔', '寒流驅逐艦', '零度凍結者', '冰川破冰船', '極光幻影艦', '永凍守護者', '暴風雪母艦', '絕對零度核心', '寒霜巨龍・尼德霍格'],
+      bossBaseHp: 6200, bossRadius: 72, bossCore: '#cffafe',
+      desc: '【新增星域】低溫結晶構成的鏡面星海，每關 Boss 皆具備高強度護盾與扇形冰晶彈幕。'
+    },
+    {
+      id: 4, name: '雷霆磁暴星雲', subtitle: 'SECTOR 05 // THUNDER NEBULA', recLevel: 'Lv.5 - Lv.6',
+      bgTop: '#141103', bgBottom: '#2b2407', nebulaColor: 'rgba(250, 204, 21, 0.16)', accent: '#fde047',
+      enemyScale: 6.8,
+      bossTitles: ['電弧巡邏艇', '高壓蓄電塔', '雷鳴攔截機', '磁暴干擾艦', '閃電鏈核心', '超導戰列艦', '天雷轟炸機', '等離子巨獸', '雷神親衛艦', '蒼穹雷帝・宙斯方舟'],
+      bossBaseHp: 9800, bossRadius: 75, bossCore: '#fef9c3',
+      desc: '【新增星域】永不停歇的電磁風暴區，盛產「連鎖電弧發生器」與「高能磁軌砲」！'
+    },
+    {
+      id: 5, name: '紫晶虛空裂隙', subtitle: 'SECTOR 06 // VOID RIFT', recLevel: 'Lv.6 - Lv.7',
+      bgTop: '#0d041a', bgBottom: '#200a3b', nebulaColor: 'rgba(168, 85, 247, 0.18)', accent: '#c084fc',
+      enemyScale: 10.2,
+      bossTitles: ['虛空潛行者', '裂隙觀測眼', '暗影編織艦', '扭曲空間塔', '幻象吞噬者', '紫晶審判艦', '次元撕裂者', '混沌先驅者', '深淵大領主', '虛空吞噬者・奧米加'],
+      bossBaseHp: 14500, bossRadius: 78, bossCore: '#f3e8ff',
+      desc: '時空扭曲的暗物質領域，護盾巡洋艦成群出沒，盛產「史詩」級高科技武裝！'
+    },
+    {
+      id: 6, name: '暗影機械墳場', subtitle: 'SECTOR 07 // MECHA GRAVEYARD', recLevel: 'Lv.7 - Lv.8',
+      bgTop: '#0c0e12', bgBottom: '#1e222b', nebulaColor: 'rgba(148, 163, 184, 0.17)', accent: '#cbd5e1',
+      enemyScale: 15.0,
+      bossTitles: ['廢鐵回收機', '失控自律砲', '鋼鐵巨神兵', '機械蜘蛛王', '重裝裝甲列車', '死星防禦核', '終結者母艦', '量子計算中樞', '鋼鐵暴君號', '遠古機神・克洛諾斯'],
+      bossBaseHp: 21000, bossRadius: 80, bossCore: '#f8fafc',
+      desc: '【新增星域】漂浮著無數遠古戰艦殘骸的禁區，機械 Boss 擁有極厚裝甲與密集火力網。'
+    },
+    {
+      id: 7, name: '烈焰超新星殘骸', subtitle: 'SECTOR 08 // SUPERNOVA CORE', recLevel: 'Lv.8 - Lv.9',
+      bgTop: '#1a0902', bgBottom: '#381304', nebulaColor: 'rgba(249, 115, 22, 0.18)', accent: '#fb923c',
+      enemyScale: 22.0,
+      bossTitles: ['日珥焚燒者', '恆星耀斑艦', '核聚變核心', '赤道火環衛', '焚天戰列艦', '炎魔審判者', '紅巨星使徒', '超新星暴君', '太陽神祭司', '原初恆星・赫利俄斯'],
+      bossBaseHp: 30000, bossRadius: 84, bossCore: '#ffedd5',
+      desc: '【新增星域】恆星爆炸後的高能輻射中心，高機率掉落「傳說」級創世太陽神砲！'
+    },
+    {
+      id: 8, name: '混沌終焉神殿', subtitle: 'SECTOR 09 // CHAOS SANCTUM', recLevel: 'Lv.9 - Lv.10',
+      bgTop: '#190414', bgBottom: '#330829', nebulaColor: 'rgba(236, 72, 153, 0.18)', accent: '#f472b6',
+      enemyScale: 32.0,
+      bossTitles: ['神殿守門人', '墮落熾天使', '審判聖殿騎士', '混沌雙子星', '命運紡織者', '末日號角艦', '神罰執行官', '永夜大主教', '虛無神使徒', '混沌萬神殿・阿撒托斯'],
+      bossBaseHp: 44000, bossRadius: 88, bossCore: '#fce7f3',
+      desc: '【新增星域】通往創世神域的最後一道神殿防線，十位神殿守護者考驗艦隊極限。'
+    },
+    {
+      id: 9, name: '黃金創世神域', subtitle: 'SECTOR 10 // ELYSIUM CORE', recLevel: 'Lv.10 巔峰',
+      bgTop: '#171003', bgBottom: '#332206', nebulaColor: 'rgba(245, 158, 11, 0.18)', accent: '#fbbf24',
+      enemyScale: 46.0,
+      bossTitles: ['聖光先驅者', '黃金律法艦', '星辰編織者', '天界守護神', '永恆聖殿塔', '創世神諭機', '太初光輝艦', '全知全能之眼', '至高神王座', '星神裁決者・創世主宰'],
+      bossBaseHp: 65000, bossRadius: 92, bossCore: '#fef08a',
+      desc: '宇宙盡頭的終極試煉場，擊敗第 10 關星神主宰將掉落最高階「傳說」神級武器！'
+    }
+  ];
+
+  // ============================================================================
+  // 3. 畫布初始化與全域狀態
+  // ============================================================================
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  let width = window.innerWidth;
+  let height = window.innerHeight;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  function resizeCanvas() {
+    width = window.innerWidth;
+    height = window.innerHeight;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  const GAME_STATE = { START: 'START', PLAYING: 'PLAYING', PAUSED: 'PAUSED', GAMEOVER: 'GAMEOVER' };
+  let currentState = GAME_STATE.START;
+  let globalTime = 0;
+  let screenShake = 0;
+  let bannerTimer = 0;
+  let weaponUidCounter = 1;
+
+  function createWeaponItem(archetypeId, rarityKey) {
+    const arch = WEAPON_ARCHETYPES.find(a => a.id === archetypeId) || WEAPON_ARCHETYPES[0];
+    const rar = RARITY[rarityKey] || RARITY.common;
+    return {
+      uid: weaponUidCounter++,
+      archetypeId: arch.id,
+      name: `${rar.name}・${arch.name}`,
+      icon: arch.icon,
+      rarity: rarityKey,
+      rarityName: rar.name,
+      color: rar.color,
+      dmg: Math.round(arch.baseDmg * rar.mult),
+      cooldown: arch.cooldown,
+      desc: arch.desc
+    };
+  }
+
+  const player = {
+    x: width / 2,
+    y: height * 0.78,
+    targetX: width / 2,
+    targetY: height * 0.78,
+    stage: 1,
+    morphId: 'balanced',
+    notifiedMorphLevels: {},
+    exp: 0,
+    evoPoints: 1,
+    talents: {
+      atk_overdrive: 0, atk_crit: 0, atk_siphon: 0, atk_execute: 0,
+      def_aegis: 0, def_haste: 0, def_nanobot: 0, def_fortune: 0
+    },
+    stardust: 20,
+    score: 0,
+    kills: 0,
+    hp: 120,
+    maxHp: 120,
+    shield: 60,
+    maxShield: 60,
+    shieldRegenTimer: 0,
+    invulnTimer: 0,
+    titanPulseTimer: 0,
+    ultCooldown: 0,
+    ultMaxCooldown: 14,
+    upgrades: { power: 1, fireRate: 1, shield: 1, magnet: 1 },
+    equipped: { main: null, leftWing: null, rightWing: null, core: null },
+    inventory: [],
+    selectedSlot: 'main',
+    slotTimers: { main: 0, leftWing: 0, rightWing: 0, core: 0 },
+    droneTimer: 0
+  };
+
+  const sectorState = {
+    currentSectorId: 0,
+    currentStageInSector: 1,
+    unlockedSectors: SECTORS.map((_, idx) => idx === 0),
+    maxStageReached: SECTORS.map(() => 1),
+    bossDefeated: SECTORS.map(() => false),
+    killsInSector: 0,
+    killsNeededForBoss: 14,
+    bossActive: false,
+    spawnTimer: 0
+  };
+
+  let stars = [];
+  let bullets = [];
+  let enemyBullets = [];
+  let enemies = [];
+  let pickups = [];
+  let particles = [];
+  let shockwaves = [];
+  let floatingTexts = [];
+  let lightningArcs = [];
+
+  // ============================================================================
+  // 4. 星空與星雲背景
+  // ============================================================================
+  function initBackground() {
+    stars = [];
+    const count = Math.floor((width * height) / 7500);
+    for (let i = 0; i < count; i++) {
+      const layer = Math.random();
+      stars.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        size: layer < 0.65 ? 1.1 : (layer < 0.92 ? 1.9 : 2.8),
+        speed: layer < 0.65 ? 24 : (layer < 0.92 ? 55 : 105),
+        alpha: 0.35 + Math.random() * 0.65
+      });
+    }
+  }
+  initBackground();
+
+  function drawBackground(dt) {
+    const sec = SECTORS[sectorState.currentSectorId];
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, height);
+    bgGrad.addColorStop(0, sec.bgTop);
+    bgGrad.addColorStop(1, sec.bgBottom);
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, width, height);
+
+    const neb = ctx.createRadialGradient(width * 0.5, height * 0.32, 30, width * 0.5, height * 0.32, Math.max(width, height) * 0.72);
+    neb.addColorStop(0, sec.nebulaColor);
+    neb.addColorStop(1, 'transparent');
+    ctx.fillStyle = neb;
+    ctx.fillRect(0, 0, width, height);
+
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      if (currentState === GAME_STATE.PLAYING) {
+        s.y += s.speed * dt;
+        if (s.y > height) { s.y = 0; s.x = Math.random() * width; }
+      }
+      ctx.globalAlpha = s.alpha;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ============================================================================
+  // 5. 十階宇宙飛船 + 專精形態塗裝幾何繪圖系統
+  // ============================================================================
+  function getActiveMorph() {
+    return MORPH_FORMS.find(m => m.id === player.morphId) || MORPH_FORMS[0];
+  }
+
+  function drawSpaceshipGraphic(targetCtx, stageLevel, timeVal, opts = {}) {
+    const st = EVOLUTION_STAGES[Math.min(10, Math.max(1, stageLevel)) - 1];
+    const morph = opts.morphOverride ? (MORPH_FORMS.find(m => m.id === opts.morphOverride) || MORPH_FORMS[0]) : getActiveMorph();
+    const scale = opts.scale || 1;
+
+    const trimCol = morph.id === 'balanced' ? st.trimColor : morph.accent;
+    const coreCol = morph.id === 'balanced' ? st.coreColor : '#ffffff';
+
+    targetCtx.save();
+    targetCtx.scale(scale, scale);
+
+    const flameLen = (16 + stageLevel * 2.6) + Math.sin(timeVal * 42) * 5;
+    const drawThruster = (tx, ty, w, len) => {
+      const grad = targetCtx.createLinearGradient(tx, ty, tx, ty + len);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.35, trimCol);
+      grad.addColorStop(1, 'transparent');
+      targetCtx.fillStyle = grad;
+      targetCtx.beginPath();
+      targetCtx.moveTo(tx - w, ty);
+      targetCtx.lineTo(tx + w, ty);
+      targetCtx.lineTo(tx, ty + len);
+      targetCtx.closePath();
+      targetCtx.fill();
+    };
+
+    drawThruster(0, 14, 4.5 + stageLevel * 0.45, flameLen);
+    if (stageLevel >= 2) {
+      drawThruster(-15, 13, 3.2, flameLen * 0.78);
+      drawThruster(15, 13, 3.2, flameLen * 0.78);
+    }
+    if (stageLevel >= 6) {
+      drawThruster(-28, 12, 3.2, flameLen * 0.68);
+      drawThruster(28, 12, 3.2, flameLen * 0.68);
+    }
+
+    if (morph.id === 'titan_bastion') {
+      targetCtx.save();
+      targetCtx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      targetCtx.lineWidth = 2.2;
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, 34 + stageLevel * 1.6, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.restore();
+    } else if (morph.id === 'astral_sovereign' || stageLevel >= 10) {
+      targetCtx.save();
+      targetCtx.rotate(timeVal * 1.4);
+      targetCtx.strokeStyle = trimCol;
+      targetCtx.lineWidth = 2;
+      targetCtx.setLineDash([12, 7]);
+      targetCtx.beginPath();
+      targetCtx.arc(0, 0, 40 + stageLevel * 1.4, 0, Math.PI * 2);
+      targetCtx.stroke();
+      targetCtx.restore();
+    }
+
+    targetCtx.shadowColor = trimCol;
+    targetCtx.shadowBlur = 12 + stageLevel;
+
+    if (stageLevel >= 6) {
+      targetCtx.fillStyle = '#0f172a';
+      targetCtx.strokeStyle = trimCol;
+      targetCtx.lineWidth = 1.8;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-16, -2);
+      targetCtx.lineTo(-42 - (stageLevel - 6) * 2.5, 12);
+      targetCtx.lineTo(-34, 22);
+      targetCtx.lineTo(-14, 14);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.beginPath();
+      targetCtx.moveTo(16, -2);
+      targetCtx.lineTo(42 + (stageLevel - 6) * 2.5, 12);
+      targetCtx.lineTo(34, 22);
+      targetCtx.lineTo(14, 14);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+    }
+
+    if (stageLevel >= 2) {
+      targetCtx.fillStyle = '#1e293b';
+      targetCtx.strokeStyle = trimCol;
+      targetCtx.lineWidth = 1.8;
+      const wingSpan = 22 + Math.min(stageLevel, 6) * 2.4;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-8, -8);
+      targetCtx.lineTo(-wingSpan, 10);
+      targetCtx.lineTo(-wingSpan + 6, 19);
+      targetCtx.lineTo(-7, 13);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+
+      targetCtx.beginPath();
+      targetCtx.moveTo(8, -8);
+      targetCtx.lineTo(wingSpan, 10);
+      targetCtx.lineTo(wingSpan - 6, 19);
+      targetCtx.lineTo(7, 13);
+      targetCtx.closePath();
+      targetCtx.fill();
+      targetCtx.stroke();
+    }
+
+    if (stageLevel >= 4) {
+      targetCtx.fillStyle = trimCol;
+      targetCtx.beginPath();
+      targetCtx.moveTo(-11, -6);
+      targetCtx.lineTo(-22, -22);
+      targetCtx.lineTo(-15, 2);
+      targetCtx.closePath();
+      targetCtx.fill();
+
+      targetCtx.beginPath();
+      targetCtx.moveTo(11, -6);
+      targetCtx.lineTo(22, -22);
+      targetCtx.lineTo(15, 2);
+      targetCtx.closePath();
+      targetCtx.fill();
+    }
+
+    const noseY = -22 - stageLevel * 1.2;
+    const bodyW = 11 + stageLevel * 0.6;
+    targetCtx.fillStyle = st.hullColor;
+    targetCtx.strokeStyle = trimCol;
+    targetCtx.lineWidth = 2;
+    targetCtx.beginPath();
+    targetCtx.moveTo(0, noseY);
+    targetCtx.lineTo(bodyW, 2);
+    targetCtx.lineTo(bodyW * 0.72, 16);
+    targetCtx.lineTo(-bodyW * 0.72, 16);
+    targetCtx.lineTo(-bodyW, 2);
+    targetCtx.closePath();
+    targetCtx.fill();
+    targetCtx.stroke();
+
+    targetCtx.fillStyle = coreCol;
+    targetCtx.beginPath();
+    targetCtx.ellipse(0, -4, 4.2 + stageLevel * 0.25, 9 + stageLevel * 0.35, 0, 0, Math.PI * 2);
+    targetCtx.fill();
+
+    if (!opts.hideDrones) {
+      let droneCount = stageLevel >= 8 ? 4 : (stageLevel >= 5 ? 2 : 0);
+      droneCount += morph.stats.extraDrones;
+      if (droneCount > 0) {
+        const orbitR = 46 + stageLevel * 1.4;
+        for (let d = 0; d < droneCount; d++) {
+          const ang = timeVal * 2.8 + (d * Math.PI * 2) / droneCount;
+          const dx = Math.cos(ang) * orbitR;
+          const dy = Math.sin(ang) * orbitR * 0.72;
+          targetCtx.fillStyle = '#0f172a';
+          targetCtx.strokeStyle = trimCol;
+          targetCtx.lineWidth = 1.6;
+          targetCtx.beginPath();
+          targetCtx.moveTo(dx, dy - 7);
+          targetCtx.lineTo(dx + 6, dy + 4);
+          targetCtx.lineTo(dx - 6, dy + 4);
+          targetCtx.closePath();
+          targetCtx.fill();
+          targetCtx.stroke();
+        }
+      }
+    }
+
+    targetCtx.restore();
+  }
+
+  // ============================================================================
+  // 6. 精緻化敵機與十大星域 BOSS 幾何模型
+  // ============================================================================
+  function drawEnemyModel(e) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    const isHit = e.hitFlash > 0;
+
+    if (e.type === 'meteor') {
+      ctx.rotate(e.rot);
+      ctx.fillStyle = isHit ? '#ffffff' : e.bodyColor;
+      ctx.strokeStyle = isHit ? '#ffffff' : e.accentColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      e.verts.forEach((v, idx) => {
+        const vx = Math.cos(v.ang) * v.r;
+        const vy = Math.sin(v.ang) * v.r;
+        if (idx === 0) ctx.moveTo(vx, vy);
+        else ctx.lineTo(vx, vy);
+      });
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (!isHit) {
+        ctx.fillStyle = 'rgba(0,0,0,0.38)';
+        e.craters.forEach(c => {
+          ctx.beginPath();
+          ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+          ctx.fill();
+        });
+      }
+    } else if (e.type === 'scout') {
+      ctx.shadowColor = e.accentColor;
+      ctx.shadowBlur = 10;
+      ctx.fillStyle = isHit ? '#ffffff' : '#1e1b4b';
+      ctx.strokeStyle = isHit ? '#ffffff' : e.accentColor;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, e.radius);
+      ctx.lineTo(e.radius * 0.95, -e.radius * 0.45);
+      ctx.lineTo(e.radius * 0.4, -e.radius * 0.85);
+      ctx.lineTo(0, -e.radius * 0.5);
+      ctx.lineTo(-e.radius * 0.4, -e.radius * 0.85);
+      ctx.lineTo(-e.radius * 0.95, -e.radius * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isHit ? '#ffffff' : e.accentColor;
+      ctx.beginPath();
+      ctx.arc(0, 2, e.radius * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    } else if (e.type === 'kamikaze') {
+      ctx.rotate(globalTime * 4);
+      ctx.shadowColor = '#f43f5e';
+      ctx.shadowBlur = 12;
+      ctx.fillStyle = isHit ? '#ffffff' : '#4c0519';
+      ctx.strokeStyle = isHit ? '#ffffff' : '#fb7185';
+      ctx.lineWidth = 2;
+      const spikes = 6;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const r = i % 2 === 0 ? e.radius : e.radius * 0.45;
+        const a = (i * Math.PI) / spikes;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else if (e.type === 'cruiser') {
+      ctx.shadowColor = e.accentColor;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = isHit ? '#ffffff' : '#0f172a';
+      ctx.strokeStyle = isHit ? '#ffffff' : e.accentColor;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(0, e.radius);
+      ctx.lineTo(e.radius * 0.85, e.radius * 0.2);
+      ctx.lineTo(e.radius * 0.65, -e.radius * 0.85);
+      ctx.lineTo(-e.radius * 0.65, -e.radius * 0.85);
+      ctx.lineTo(-e.radius * 0.85, e.radius * 0.2);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      if (e.shield > 0) {
+        ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, e.radius + 7, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else if (e.type === 'boss') {
+      const r = e.radius;
+      ctx.shadowColor = e.accentColor;
+      ctx.shadowBlur = 24;
+
+      ctx.save();
+      ctx.rotate(globalTime * 0.7);
+      ctx.strokeStyle = e.accentColor;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([18, 12]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 1.18, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = isHit ? '#ffffff' : '#090d16';
+      ctx.strokeStyle = isHit ? '#ffffff' : e.accentColor;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.moveTo(0, r);
+      ctx.lineTo(r * 0.65, r * 0.45);
+      ctx.lineTo(r * 1.25, -r * 0.15);
+      ctx.lineTo(r * 0.85, -r * 0.75);
+      ctx.lineTo(0, -r * 0.55);
+      ctx.lineTo(-r * 0.85, -r * 0.75);
+      ctx.lineTo(-r * 1.25, -r * 0.15);
+      ctx.lineTo(-r * 0.65, r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      const pulseR = r * 0.28 + Math.sin(globalTime * 8) * 3;
+      ctx.fillStyle = isHit ? '#ffffff' : e.coreColor;
+      ctx.beginPath();
+      ctx.arc(0, 4, pulseR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    if (e.type !== 'boss' && e.hp < e.maxHp) {
+      const bw = e.radius * 1.5;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(-bw / 2, -e.radius - 11, bw, 4);
+      ctx.fillStyle = e.accentColor;
+      ctx.fillRect(-bw / 2, -e.radius - 11, bw * Math.max(0, e.hp / e.maxHp), 4);
+    }
+    ctx.restore();
+  }
+
+  // ============================================================================
+  // 7. 遊戲重置與輸入控制
+  // ============================================================================
+  function resetGame() {
+    player.x = width / 2;
+    player.y = height * 0.78;
+    player.targetX = player.x;
+    player.targetY = player.y;
+    player.stage = 1;
+    player.morphId = 'balanced';
+    player.notifiedMorphLevels = {};
+    player.exp = 0;
+    player.evoPoints = 1;
+    player.talents = {
+      atk_overdrive: 0, atk_crit: 0, atk_siphon: 0, atk_execute: 0,
+      def_aegis: 0, def_haste: 0, def_nanobot: 0, def_fortune: 0
+    };
+    player.stardust = 20;
+    player.score = 0;
+    player.kills = 0;
+    player.maxHp = 120;
+    player.hp = 120;
+    player.maxShield = 60;
+    player.shield = 60;
+    player.shieldRegenTimer = 0;
+    player.invulnTimer = 1.5;
+    player.titanPulseTimer = 0;
+    player.ultCooldown = 0;
+    player.upgrades = { power: 1, fireRate: 1, shield: 1, magnet: 1 };
+
+    const starterMain = createWeaponItem('pulse', 'common');
+    const starterSide = createWeaponItem('twin', 'rare');
+    player.inventory = [starterMain, starterSide];
+    player.equipped = { main: starterMain.uid, leftWing: null, rightWing: null, core: null };
+    player.selectedSlot = 'main';
+
+    sectorState.currentSectorId = 0;
+    sectorState.currentStageInSector = 1;
+    sectorState.unlockedSectors = SECTORS.map((_, idx) => idx === 0);
+    sectorState.maxStageReached = SECTORS.map(() => 1);
+    sectorState.bossDefeated = SECTORS.map(() => false);
+    sectorState.killsInSector = 0;
+    sectorState.killsNeededForBoss = 14;
+    sectorState.bossActive = false;
+    sectorState.spawnTimer = 0.6;
+
+    bullets = [];
+    enemyBullets = [];
+    enemies = [];
+    pickups = [];
+    particles = [];
+    shockwaves = [];
+    floatingTexts = [];
+    lightningArcs = [];
+
+    initBackground();
+    document.getElementById('bossHudContainer').classList.add('hidden');
+    document.getElementById('newWeaponBadge').classList.add('hidden');
+    document.getElementById('morphUnlockBadge').classList.add('hidden');
+    updateEvoPointBadge();
+    updateHUD();
+  }
+
+  let isPointerDown = false;
+  const keys = {};
+
+  function updatePointerTarget(clientX, clientY, isTouch = false) {
+    player.targetX = Math.max(24, Math.min(width - 24, clientX));
+    player.targetY = Math.max(65, Math.min(height - 75, clientY - (isTouch ? 48 : 0)));
+  }
+
+  canvas.addEventListener('mousedown', (e) => {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    isPointerDown = true;
+    updatePointerTarget(e.clientX, e.clientY, false);
+  });
+  window.addEventListener('mousemove', (e) => {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    updatePointerTarget(e.clientX, e.clientY, false);
+  });
+  window.addEventListener('mouseup', () => { isPointerDown = false; });
+
+  canvas.addEventListener('touchstart', (e) => {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    if (e.touches.length > 0) {
+      isPointerDown = true;
+      updatePointerTarget(e.touches[0].clientX, e.touches[0].clientY, true);
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchmove', (e) => {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    e.preventDefault();
+    if (e.touches.length > 0) {
+      updatePointerTarget(e.touches[0].clientX, e.touches[0].clientY, true);
+    }
+  }, { passive: false });
+  canvas.addEventListener('touchend', () => { isPointerDown = false; });
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (e.code === 'Space') { e.preventDefault(); triggerUltimate(); }
+    else if (e.code === 'Digit1') buyUpgrade('power');
+    else if (e.code === 'Digit2') buyUpgrade('fireRate');
+    else if (e.code === 'Digit3') buyUpgrade('shield');
+    else if (e.code === 'Digit4') buyUpgrade('magnet');
+    else if (e.code === 'KeyC') toggleModal('morphModal', openMorphModal);
+    else if (e.code === 'KeyI') toggleModal('arsenalModal', openArsenalModal);
+    else if (e.code === 'KeyM') toggleModal('starMapModal', openStarMapModal);
+    else if (e.code === 'KeyP' || e.code === 'Escape') toggleModal('evoTreeModal', openEvoTreeModal);
+  });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  function toggleModal(modalId, openFn) {
+    if (currentState === GAME_STATE.START || currentState === GAME_STATE.GAMEOVER) return;
+    const el = document.getElementById(modalId);
+    if (!el.classList.contains('hidden')) closeAllModalsAndResume();
+    else { closeAllModals(); openFn(); }
+  }
+
+  function closeAllModals() {
+    ['morphModal', 'arsenalModal', 'starMapModal', 'evoTreeModal'].forEach(id => {
+      document.getElementById(id).classList.add('hidden');
+    });
+  }
+
+  function closeAllModalsAndResume() {
+    closeAllModals();
+    if (currentState === GAME_STATE.PAUSED) currentState = GAME_STATE.PLAYING;
+  }
+
+  // ============================================================================
+  // 8. 粒子、震盪波、閃電與浮動文字
+  // ============================================================================
+  function spawnParticles(x, y, color, count = 12, speed = 130) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (0.25 + Math.random() * 0.75) * speed;
+      particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        size: 1.8 + Math.random() * 3.2, color,
+        life: 0.3 + Math.random() * 0.4, maxLife: 0.7
+      });
+    }
+  }
+
+  function spawnShockwave(x, y, maxRadius, color, lineWidth = 3) {
+    shockwaves.push({ x, y, radius: 10, maxRadius, color, lineWidth, life: 0.45, maxLife: 0.45 });
+  }
+
+  function addFloatingText(x, y, text, color = '#ffffff', size = 14) {
+    floatingTexts.push({ x, y, text, color, size, vy: -42, life: 1.0, maxLife: 1.0 });
+  }
+
+  function showBanner(sub, title, desc) {
+    document.getElementById('bannerSub').textContent = sub;
+    document.getElementById('bannerTitle').textContent = title;
+    document.getElementById('bannerDesc').textContent = desc;
+    document.getElementById('bannerToast').classList.remove('hidden');
+    bannerTimer = 3.4;
+  }
+
+  // ============================================================================
+  // 9. 十階飛船進化與形態解鎖提醒
+  // ============================================================================
+  function checkEvolution() {
+    if (player.stage >= 10) return;
+    const nextStage = EVOLUTION_STAGES[player.stage];
+    if (nextStage && player.exp >= nextStage.expRequired) {
+      evolveShipToNextStage(false);
+      checkEvolution();
+    }
+  }
+
+  function evolveShipToNextStage(byManualPoint = false) {
+    if (player.stage >= 10) return;
+    const nextStage = EVOLUTION_STAGES[player.stage];
+    player.stage++;
+
+    if (!byManualPoint) {
+      player.evoPoints += 1;
+      updateEvoPointBadge();
+    } else {
+      player.exp = Math.max(player.exp, nextStage.expRequired);
+    }
+
+    player.maxHp += 30;
+    player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.55);
+    player.maxShield += 25;
+    player.shield = player.maxShield;
+    player.invulnTimer = 2.0;
+
+    autoEquipUnlockedSlots();
+
+    const newlyUnlockedMorph = MORPH_FORMS.find(m => m.reqLevel === player.stage);
+    if (newlyUnlockedMorph && !player.notifiedMorphLevels[player.stage]) {
+      player.notifiedMorphLevels[player.stage] = true;
+      document.getElementById('morphUnlockBadge').classList.remove('hidden');
+    }
+
+    sound.playEvolution();
+    screenShake = 14;
+    spawnShockwave(player.x, player.y, Math.max(width, height) * 0.72, nextStage.trimColor, 5);
+    spawnParticles(player.x, player.y, nextStage.trimColor, 45, 260);
+    spawnParticles(player.x, player.y, '#ffffff', 25, 190);
+
+    showBanner(
+      `EVOLUTION STAGE ${nextStage.level} / 10`,
+      `進化完成：Lv.${nextStage.level} ${nextStage.name}`,
+      newlyUnlockedMorph
+        ? `🎉 解鎖全新【${newlyUnlockedMorph.name}】！可點擊上方「🛸 形態選擇」自由切換！`
+        : `${nextStage.desc}${!byManualPoint ? '（獲得 +1 進化點！）' : ''}`
+    );
+  }
+
+  function autoEquipUnlockedSlots() {
+    const st = EVOLUTION_STAGES[player.stage - 1];
+    st.slotsUnlocked.forEach(slotKey => {
+      if (!player.equipped[slotKey]) {
+        const usedUids = Object.values(player.equipped).filter(Boolean);
+        const spare = player.inventory.find(w => !usedUids.includes(w.uid));
+        if (spare) player.equipped[slotKey] = spare.uid;
+      }
+    });
+  }
+
+  function updateEvoPointBadge() {
+    const badge = document.getElementById('evoPointBadge');
+    if (player.evoPoints > 0) {
+      badge.textContent = player.evoPoints;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  // ============================================================================
+  // 10. 多插槽武器射擊系統
+  // ============================================================================
+  function updatePlayerWeapons(dt) {
+    const st = EVOLUTION_STAGES[player.stage - 1];
+    const morph = getActiveMorph();
+    const hasteBonus = 1 + player.talents.def_haste * 0.07;
+    const fireRateMult = (1 + (player.upgrades.fireRate - 1) * 0.15) * (player.stage >= 4 ? 1.15 : 1) * hasteBonus * morph.stats.fireRateMult;
+    const talentAtkBonus = 1 + player.talents.atk_overdrive * 0.15;
+    const powerMult = (1 + (player.upgrades.power - 1) * 0.25) * (1 + (player.stage - 1) * 0.14) * (player.stage >= 6 ? 1.25 : 1) * talentAtkBonus * morph.stats.dmgMult;
+
+    const slotOffsets = {
+      main:      { dx: 0, dy: -26 },
+      leftWing:  { dx: -24, dy: -4 },
+      rightWing: { dx: 24, dy: -4 },
+      core:      { dx: 0, dy: -12 }
+    };
+
+    st.slotsUnlocked.forEach(slotKey => {
+      const wpnUid = player.equipped[slotKey];
+      if (!wpnUid) return;
+      const wpn = player.inventory.find(w => w.uid === wpnUid);
+      if (!wpn) return;
+
+      player.slotTimers[slotKey] -= dt;
+      if (player.slotTimers[slotKey] <= 0) {
+        player.slotTimers[slotKey] = Math.max(0.06, wpn.cooldown / fireRateMult);
+        const off = slotOffsets[slotKey];
+        fireWeaponByArchetype(wpn, player.x + off.dx, player.y + off.dy, powerMult);
+      }
+    });
+
+    let droneCount = player.stage >= 8 ? 4 : (player.stage >= 5 ? 2 : 0);
+    droneCount += morph.stats.extraDrones;
+    if (droneCount > 0) {
+      player.droneTimer -= dt;
+      if (player.droneTimer <= 0) {
+        player.droneTimer = Math.max(0.18, 0.36 / fireRateMult);
+        const orbitR = 46 + player.stage * 1.4;
+        for (let d = 0; d < droneCount; d++) {
+          const ang = globalTime * 2.8 + (d * Math.PI * 2) / droneCount;
+          const dx = player.x + Math.cos(ang) * orbitR;
+          const dy = player.y + Math.sin(ang) * orbitR * 0.72;
+          bullets.push({
+            type: 'drone', x: dx, y: dy - 6, vx: 0, vy: -760,
+            dmg: 14 * powerMult, radius: 3.5, color: morph.id === 'astral_sovereign' ? '#e879f9' : '#c084fc', homing: true, trail: []
+          });
+        }
+      }
+    }
+  }
+
+  function fireWeaponByArchetype(wpn, sx, sy, powerMult) {
+    const dmg = wpn.dmg * powerMult;
+    const arch = wpn.archetypeId;
+
+    if (arch === 'pulse') {
+      bullets.push({ type: 'laser', x: sx, y: sy, vx: 0, vy: -880, dmg, radius: 4.5, color: wpn.color, core: '#ffffff', trail: [] });
+      sound.playShoot('pulse');
+    } else if (arch === 'twin') {
+      bullets.push({ type: 'laser', x: sx - 7, y: sy, vx: -14, vy: -860, dmg, radius: 4.2, color: wpn.color, core: '#cffafe', trail: [] });
+      bullets.push({ type: 'laser', x: sx + 7, y: sy, vx: 14, vy: -860, dmg, radius: 4.2, color: wpn.color, core: '#cffafe', trail: [] });
+      sound.playShoot('pulse');
+    } else if (arch === 'spread') {
+      const angles = [-0.26, -0.13, 0, 0.13, 0.26];
+      angles.forEach(a => {
+        bullets.push({ type: 'orb', x: sx, y: sy, vx: Math.sin(a) * 760, vy: -Math.cos(a) * 760, dmg, radius: 5.5, color: wpn.color, core: '#ecfdf5', trail: [] });
+      });
+      sound.playShoot('pulse');
+    } else if (arch === 'missile') {
+      bullets.push({ type: 'missile', x: sx - 6, y: sy, vx: -85, vy: -490, dmg, radius: 6, color: wpn.color, homing: true, trail: [] });
+      bullets.push({ type: 'missile', x: sx + 6, y: sy, vx: 85, vy: -490, dmg, radius: 6, color: wpn.color, homing: true, trail: [] });
+      sound.playShoot('missile');
+    } else if (arch === 'railgun') {
+      bullets.push({ type: 'railgun', x: sx, y: sy - 12, vx: 0, vy: -1320, dmg, radius: 7, color: wpn.color, pierce: 6, hitIds: new Set(), trail: [] });
+      sound.playShoot('railgun');
+    } else if (arch === 'tesla') {
+      bullets.push({ type: 'tesla', x: sx, y: sy, vx: 0, vy: -700, dmg, radius: 7.5, color: wpn.color, trail: [] });
+      sound.playShoot('pulse');
+    } else if (arch === 'solar') {
+      bullets.push({ type: 'solar', x: sx, y: sy - 10, vx: 0, vy: -630, dmg, radius: 13, color: wpn.color, splash: 105, trail: [] });
+      sound.playShoot('solar');
+    }
+  }
+
+  // ============================================================================
+  // 11. 敵機與星域 BOSS 生成系統
+  // ============================================================================
+  function spawnEnemyWave(dt) {
+    if (sectorState.bossActive) return;
+
+    if (sectorState.killsInSector >= sectorState.killsNeededForBoss) {
+      spawnSectorBoss();
+      return;
+    }
+
+    sectorState.spawnTimer -= dt;
+    if (sectorState.spawnTimer <= 0) {
+      const sec = SECTORS[sectorState.currentSectorId];
+      sectorState.spawnTimer = Math.max(0.45, 1.15 - sectorState.currentSectorId * 0.07);
+
+      const roll = Math.random();
+      const stageBoost = 1 + (sectorState.currentStageInSector - 1) * 0.12;
+      const scale = sec.enemyScale * stageBoost;
+      const rx = 38 + Math.random() * (width - 76);
+
+      if (roll < 0.34) {
+        const r = 18 + Math.random() * 14;
+        const verts = [];
+        for (let i = 0; i < 9; i++) verts.push({ ang: (i * Math.PI * 2) / 9, r: r * (0.76 + Math.random() * 0.36) });
+        const craters = [
+          { x: -r * 0.25, y: -r * 0.15, r: r * 0.22 },
+          { x: r * 0.28, y: r * 0.2, r: r * 0.18 }
+        ];
+        enemies.push({
+          id: Math.random(), type: 'meteor', x: rx, y: -40,
+          vx: (Math.random() - 0.5) * 45, vy: 80 + Math.random() * 55,
+          rot: Math.random() * Math.PI * 2, rotSpeed: (Math.random() - 0.5) * 2.5,
+          radius: r, hp: 36 * scale, maxHp: 36 * scale,
+          bodyColor: '#334155', accentColor: sec.accent,
+          verts, craters, exp: Math.round(12 * Math.pow(scale, 0.72)), stardust: Math.round(6 * Math.pow(scale, 0.75)), score: Math.round(60 * scale), hitFlash: 0
+        });
+      } else if (roll < 0.72) {
+        enemies.push({
+          id: Math.random(), type: 'scout', x: rx, y: -35,
+          vx: (Math.random() < 0.5 ? 1 : -1) * 75, vy: 115 + Math.random() * 35,
+          radius: 19, hp: 46 * scale, maxHp: 46 * scale,
+          accentColor: sec.accent, shootTimer: 1.1 + Math.random() * 1.1,
+          exp: Math.round(18 * Math.pow(scale, 0.72)), stardust: Math.round(9 * Math.pow(scale, 0.75)), score: Math.round(110 * scale), hitFlash: 0
+        });
+      } else if (roll < 0.88) {
+        enemies.push({
+          id: Math.random(), type: 'kamikaze', x: rx, y: -35,
+          vx: 0, vy: 165, radius: 17, hp: 38 * scale, maxHp: 38 * scale,
+          accentColor: '#fb7185', exp: Math.round(20 * Math.pow(scale, 0.72)), stardust: Math.round(10 * Math.pow(scale, 0.75)), score: Math.round(130 * scale), hitFlash: 0
+        });
+      } else {
+        enemies.push({
+          id: Math.random(), type: 'cruiser', x: rx, y: -50,
+          vx: 0, vy: 58, radius: 30, hp: 125 * scale, maxHp: 125 * scale,
+          shield: 60 * scale, maxShield: 60 * scale,
+          accentColor: sec.accent, shootTimer: 1.5,
+          exp: Math.round(42 * Math.pow(scale, 0.72)), stardust: Math.round(22 * Math.pow(scale, 0.75)), score: Math.round(300 * scale), hitFlash: 0
+        });
+      }
+    }
+  }
+
+  function spawnSectorBoss() {
+    if (sectorState.bossActive) return;
+    sectorState.bossActive = true;
+    const sec = SECTORS[sectorState.currentSectorId];
+    const stg = sectorState.currentStageInSector;
+    const stageMult = 1 + (stg - 1) * 0.22;
+    const isFinalStageBoss = stg === 10;
+    const bossTitle = sec.bossTitles[stg - 1] || `${sec.name}守護者 Lv.${stg}`;
+    const bossHp = Math.round(sec.bossBaseHp * stageMult * (isFinalStageBoss ? 1.45 : 1));
+    const bossRadius = sec.bossRadius + (isFinalStageBoss ? 10 : Math.floor(stg * 0.6));
+
+    enemies.push({
+      id: Math.random(), type: 'boss', x: width / 2, y: -110, targetY: 138,
+      vx: 75 + stg * 3, vy: 65, radius: bossRadius,
+      hp: bossHp, maxHp: bossHp,
+      accentColor: isFinalStageBoss ? '#fbbf24' : sec.accent, coreColor: sec.bossCore,
+      shootTimer: 1.35, phase: 0, stageNum: stg, isFinalStageBoss,
+      exp: Math.round(160 * Math.pow(sec.enemyScale * stageMult, 0.72)),
+      stardust: Math.round(80 * Math.pow(sec.enemyScale * stageMult, 0.75)),
+      score: Math.round(2000 * sec.enemyScale * stageMult), hitFlash: 0
+    });
+
+    document.getElementById('bossNameText').textContent = `⚠️ [第 ${stg}/10 關 Boss] ${bossTitle}`;
+    document.getElementById('bossHpBar').style.width = '100%';
+    document.getElementById('bossHpText').textContent = '100%';
+    document.getElementById('bossHudContainer').classList.remove('hidden');
+    showBanner(`STAGE ${stg} / 10 BOSS`, `第 ${stg} 關首領：${bossTitle}`, isFinalStageBoss ? '星域最終主宰降臨！擊敗即可解鎖下一個星域！' : '擊敗本關首領即可晉級下一關並贏取基因進化點！');
+  }
+
+  // ============================================================================
+  // 12. 傷害、武器箱與基因進化點掉落結算
+  // ============================================================================
+  function damageEnemy(enemy, amount, ignoreShield = false) {
+    enemy.hitFlash = 0.08;
+    const morph = getActiveMorph();
+
+    let finalAmount = amount;
+    let isCrit = false;
+    const totalCritChance = player.talents.atk_crit * 0.08 + morph.stats.critBonus;
+    if (!ignoreShield && totalCritChance > 0 && Math.random() < totalCritChance) {
+      finalAmount *= 2.2;
+      isCrit = true;
+    }
+    if (player.talents.atk_execute > 0 && enemy.hp < enemy.maxHp * 0.35) {
+      finalAmount *= (1 + player.talents.atk_execute * 0.35);
+    }
+
+    if (isCrit && Math.random() < 0.32) {
+      addFloatingText(enemy.x, enemy.y - enemy.radius, `💥暴擊 ${Math.round(finalAmount)}`, '#fb7185', 12);
+    }
+
+    if (!ignoreShield && enemy.shield && enemy.shield > 0) {
+      if (enemy.shield >= finalAmount) {
+        enemy.shield -= finalAmount;
+        return;
+      } else {
+        const rem = finalAmount - enemy.shield;
+        enemy.shield = 0;
+        enemy.hp -= rem;
+      }
+    } else {
+      enemy.hp -= finalAmount;
+    }
+
+    if (enemy.type === 'boss') {
+      const pct = Math.max(0, Math.ceil((enemy.hp / enemy.maxHp) * 100));
+      document.getElementById('bossHpBar').style.width = `${pct}%`;
+      document.getElementById('bossHpText').textContent = `${pct}%`;
+    }
+
+    if (enemy.hp <= 0 && !enemy.dead) {
+      enemy.dead = true;
+      onEnemyDestroyed(enemy);
+    }
+  }
+
+  function onEnemyDestroyed(enemy) {
+    player.kills++;
+    player.score += enemy.score;
+
+    if (player.talents.atk_siphon > 0 && player.shield < player.maxShield) {
+      player.shield = Math.min(player.maxShield, player.shield + player.talents.atk_siphon * 4);
+    }
+
+    const isBoss = enemy.type === 'boss';
+    const sec = SECTORS[sectorState.currentSectorId];
+    const morph = getActiveMorph();
+    const fortuneBonus = (1 + player.talents.def_fortune * 0.2) * (1 + morph.stats.dropBonus);
+
+    sound.playExplosion(isBoss ? 2.8 : (enemy.type === 'cruiser' ? 1.5 : 1));
+    screenShake = Math.max(screenShake, isBoss ? 24 : (enemy.type === 'cruiser' ? 7 : 3));
+
+    spawnParticles(enemy.x, enemy.y, enemy.accentColor || '#38bdf8', isBoss ? 70 : 18, isBoss ? 340 : 150);
+    spawnParticles(enemy.x, enemy.y, '#fef08a', isBoss ? 35 : 8, isBoss ? 240 : 110);
+    spawnShockwave(enemy.x, enemy.y, enemy.radius * (isBoss ? 3.8 : 2.2), enemy.accentColor || '#38bdf8', isBoss ? 5 : 2);
+
+    const expOrbs = isBoss ? 12 : (enemy.type === 'cruiser' ? 3 : 1);
+    const dustOrbs = isBoss ? 14 : (enemy.type === 'cruiser' ? 3 : 1);
+
+    for (let i = 0; i < expOrbs; i++) {
+      pickups.push({
+        type: 'exp', x: enemy.x + (Math.random() - 0.5) * 28, y: enemy.y + (Math.random() - 0.5) * 28,
+        vx: (Math.random() - 0.5) * 110, vy: (Math.random() - 0.5) * 110 - 20,
+        value: Math.ceil(enemy.exp / expOrbs), radius: isBoss ? 8 : 6
+      });
+    }
+    for (let i = 0; i < dustOrbs; i++) {
+      pickups.push({
+        type: 'stardust', x: enemy.x + (Math.random() - 0.5) * 28, y: enemy.y + (Math.random() - 0.5) * 28,
+        vx: (Math.random() - 0.5) * 110, vy: (Math.random() - 0.5) * 110 - 20,
+        value: Math.ceil(enemy.stardust / dustOrbs), radius: isBoss ? 8 : 6
+      });
+    }
+
+    const evoDropChance = isBoss ? 1.0 : ((enemy.type === 'cruiser' ? 0.28 : 0.14) * fortuneBonus);
+    if (Math.random() < evoDropChance) {
+      const evoCount = isBoss ? 2 : 1;
+      for (let ev = 0; ev < evoCount; ev++) {
+        pickups.push({
+          type: 'evopoint',
+          x: enemy.x + (Math.random() - 0.5) * 32, y: enemy.y - 10,
+          vx: (Math.random() - 0.5) * 85, vy: -55,
+          value: 1, radius: 10
+        });
+      }
+    }
+
+    const dropChance = isBoss ? 1.0 : ((enemy.type === 'cruiser' ? 0.30 : 0.13) * fortuneBonus);
+    if (Math.random() < dropChance) {
+      const dropCount = isBoss ? 2 : 1;
+      for (let d = 0; d < dropCount; d++) {
+        const wpn = rollRandomWeaponDrop(sec.id, isBoss);
+        pickups.push({
+          type: 'weapon', weaponData: wpn,
+          x: enemy.x + (Math.random() - 0.5) * 35, y: enemy.y,
+          vx: (Math.random() - 0.5) * 80, vy: -45, radius: 11
+        });
+      }
+    }
+
+    if (isBoss) {
+      const curStg = sectorState.currentStageInSector;
+      const bossName = sec.bossTitles[curStg - 1] || '星域守護者';
+      sectorState.bossActive = false;
+      sectorState.killsInSector = 0;
+      document.getElementById('bossHudContainer').classList.add('hidden');
+
+      if (curStg < 10) {
+        sectorState.currentStageInSector = curStg + 1;
+        sectorState.maxStageReached[sec.id] = Math.max(sectorState.maxStageReached[sec.id], sectorState.currentStageInSector);
+        showBanner(
+          `STAGE ${curStg} CLEAR // NEXT: ${sectorState.currentStageInSector}/10`,
+          `擊破第 ${curStg} 關首領：${bossName}！`,
+          `自動推進至【${sec.name}・第 ${sectorState.currentStageInSector} 關】！`
+        );
+      } else {
+        sectorState.bossDefeated[sec.id] = true;
+        const nextSecId = sec.id + 1;
+        if (nextSecId < SECTORS.length && !sectorState.unlockedSectors[nextSecId]) {
+          sectorState.unlockedSectors[nextSecId] = true;
+          showBanner(
+            'SECTOR CONQUERED // NEW SECTOR UNLOCKED',
+            `征服星域！擊敗終極主宰：${bossName}！`,
+            `已解鎖全新星域【${SECTORS[nextSecId].name}】！可打開「🌌 星域圖」立即躍遷！`
+          );
+        } else {
+          showBanner('SUPREME VICTORY', `成功討伐第 10 關主宰：${bossName}！`, '獲得大量基因進化點與頂級傳說武裝掉落！');
+        }
+      }
+    } else {
+      sectorState.killsInSector++;
+    }
+  }
+
+  function rollRandomWeaponDrop(sectorId, isBoss) {
+    const r = Math.random();
+    let rarityKey = 'common';
+    if (isBoss) {
+      if (sectorId >= 7) rarityKey = r < 0.65 ? 'legendary' : 'epic';
+      else if (sectorId >= 4) rarityKey = r < 0.38 ? 'legendary' : 'epic';
+      else if (sectorId >= 2) rarityKey = r < 0.50 ? 'epic' : 'rare';
+      else rarityKey = r < 0.30 ? 'epic' : 'rare';
+    } else {
+      if (sectorId <= 1) rarityKey = r < 0.72 ? 'common' : (r < 0.95 ? 'rare' : 'epic');
+      else if (sectorId <= 3) rarityKey = r < 0.42 ? 'common' : (r < 0.82 ? 'rare' : 'epic');
+      else if (sectorId <= 6) rarityKey = r < 0.48 ? 'rare' : (r < 0.88 ? 'epic' : 'legendary');
+      else rarityKey = r < 0.30 ? 'rare' : (r < 0.75 ? 'epic' : 'legendary');
+    }
+
+    const pool = WEAPON_ARCHETYPES.filter(a => {
+      if (sectorId <= 1 && a.id === 'solar') return false;
+      return true;
+    });
+    const chosen = pool[Math.floor(Math.random() * pool.length)];
+    return createWeaponItem(chosen.id, rarityKey);
+  }
+
+  function damagePlayer(amount) {
+    if (player.invulnTimer > 0 || currentState !== GAME_STATE.PLAYING) return;
+    player.shieldRegenTimer = 2.6;
+    screenShake = Math.max(screenShake, 8);
+
+    if (player.shield > 0) {
+      if (player.shield >= amount) {
+        player.shield -= amount;
+        spawnParticles(player.x, player.y, '#38bdf8', 8, 90);
+        return;
+      } else {
+        const rem = amount - player.shield;
+        player.shield = 0;
+        player.hp -= rem;
+      }
+    } else {
+      player.hp -= amount;
+    }
+
+    spawnParticles(player.x, player.y, '#f43f5e', 14, 130);
+    if (player.hp <= 0) {
+      player.hp = 0;
+      triggerGameOver();
+    }
+  }
+
+  function triggerGameOver() {
+    currentState = GAME_STATE.GAMEOVER;
+    sound.playExplosion(2.5);
+    const st = EVOLUTION_STAGES[player.stage - 1];
+    const morph = getActiveMorph();
+    document.getElementById('finalStage').textContent = `Lv.${st.level} ${st.name}`;
+    document.getElementById('finalMorph').textContent = morph.name;
+    document.getElementById('finalScore').textContent = player.score.toLocaleString();
+    document.getElementById('finalKills').textContent = player.kills;
+    document.getElementById('gameOverModal').classList.remove('hidden');
+  }
+
+  // ============================================================================
+  // 13. 彈幕、護盾、科技升級與超新星大招
+  // ============================================================================
+  function getUpgradeCost(type) {
+    return Math.floor(15 * Math.pow(1.48, player.upgrades[type] - 1));
+  }
+
+  function buyUpgrade(type) {
+    if (currentState !== GAME_STATE.PLAYING) return;
+    const cost = getUpgradeCost(type);
+    if (player.stardust < cost) return;
+    player.stardust -= cost;
+    player.upgrades[type]++;
+    sound.playUpgrade();
+
+    if (type === 'shield') {
+      player.maxShield += 22;
+      player.shield = Math.min(player.maxShield, player.shield + 35);
+      player.hp = Math.min(player.maxHp, player.hp + 15);
+    }
+    spawnShockwave(player.x, player.y, 65, '#fbbf24', 2);
+    updateHUD();
+  }
+
+  function triggerUltimate() {
+    if (currentState !== GAME_STATE.PLAYING || player.stage < 3 || player.ultCooldown > 0) return;
+
+    const hasteReduction = Math.max(0.55, 1 - player.talents.def_haste * 0.07);
+    player.ultCooldown = player.ultMaxCooldown * hasteReduction;
+    sound.playSupernova();
+    screenShake = 18;
+    spawnShockwave(player.x, player.y, Math.max(width, height) * 0.9, '#fbbf24', 8);
+    spawnShockwave(player.x, player.y, Math.max(width, height) * 0.65, '#d946ef', 5);
+
+    enemyBullets = [];
+    const ultDmg = 220 * (1 + player.stage * 0.35) * (1 + player.upgrades.power * 0.25);
+    enemies.forEach(e => damageEnemy(e, ultDmg, true));
+    showBanner('SUPERNOVA PULSE', '超新星脈衝爆發！', '清除全屏敵方彈幕並重創所有星際敵軍！');
+  }
+
+  function findNearestEnemy(x, y) {
+    let best = null, bestDist = Infinity;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.dead) continue;
+      const d = Math.hypot(e.x - x, e.y - y);
+      if (d < bestDist) { bestDist = d; best = e; }
+    }
+    return best;
+  }
+
+  function triggerTeslaChain(sourceEnemy, baseDmg) {
+    let current = sourceEnemy;
+    const visited = new Set([sourceEnemy.id]);
+    for (let jump = 0; jump < 3; jump++) {
+      let nextTarget = null, minD = 165;
+      for (const e of enemies) {
+        if (e.dead || visited.has(e.id)) continue;
+        const d = Math.hypot(e.x - current.x, e.y - current.y);
+        if (d < minD) { minD = d; nextTarget = e; }
+      }
+      if (!nextTarget) break;
+      visited.add(nextTarget.id);
+      lightningArcs.push({ x1: current.x, y1: current.y, x2: nextTarget.x, y2: nextTarget.y, life: 0.16 });
+      damageEnemy(nextTarget, baseDmg * 0.72);
+      current = nextTarget;
+    }
+  }
+
+  // ============================================================================
+  // 14. 視窗 1：等級達標・自由選擇進化形態介面邏輯
+  // ============================================================================
+  function openMorphModal() {
+    if (currentState === GAME_STATE.PLAYING) currentState = GAME_STATE.PAUSED;
+    document.getElementById('morphUnlockBadge').classList.add('hidden');
+    renderMorphCardsUI();
+    document.getElementById('morphModal').classList.remove('hidden');
+  }
+
+  function renderMorphCardsUI() {
+    document.getElementById('morphCurLvlText').textContent = `Lv.${player.stage}`;
+    const container = document.getElementById('morphCardsContainer');
+    container.innerHTML = '';
+
+    MORPH_FORMS.forEach(m => {
+      const isUnlocked = player.stage >= m.reqLevel;
+      const isActive = player.morphId === m.id;
+
+      const card = document.createElement('div');
+      card.className = `rounded-2xl p-4 border flex flex-col justify-between transition ${
+        isActive
+          ? 'bg-slate-900/95 border-amber-400 shadow-[0_0_24px_rgba(251,191,36,0.28)]'
+          : (isUnlocked ? 'bg-slate-900/80 border-slate-700 hover:border-sky-400/70' : 'bg-slate-950/65 border-slate-800/80 opacity-60')
+      }`;
+
+      const topRow = document.createElement('div');
+      topRow.className = 'flex items-center gap-3.5 mb-3';
+
+      const previewCanvas = document.createElement('canvas');
+      previewCanvas.width = 76;
+      previewCanvas.height = 76;
+      previewCanvas.className = 'shrink-0 rounded-xl bg-slate-950/90 border border-slate-800';
+      const pCtx = previewCanvas.getContext('2d');
+      pCtx.translate(38, 40);
+      drawSpaceshipGraphic(pCtx, Math.max(player.stage, m.reqLevel), 0.5, { scale: 0.55, morphOverride: m.id, hideDrones: true });
+      topRow.appendChild(previewCanvas);
+
+      const titleBox = document.createElement('div');
+      titleBox.className = 'flex-1 min-w-0';
+      titleBox.innerHTML = `
+        <div class="flex items-center gap-2 flex-wrap mb-1">
+          <span class="font-sci text-[10px] font-bold px-2 py-0.5 rounded" style="background:${m.accent}25; color:${m.accent}; border:1px solid ${m.accent}55;">
+            ${m.badge}
+          </span>
+          ${isActive ? '<span class="text-[10px] px-2 py-0.5 rounded bg-amber-500/25 text-amber-300 font-bold">✦ 當前形態</span>' : ''}
+        </div>
+        <div class="text-base sm:text-lg font-black text-white">${m.icon} ${m.name}</div>
+        <div class="text-xs font-bold mt-0.5" style="color:${m.accent};">${m.perkTitle}</div>
+      `;
+      topRow.appendChild(titleBox);
+      card.appendChild(topRow);
+
+      const ul = document.createElement('ul');
+      ul.className = 'space-y-1 text-xs text-slate-300 mb-3.5 bg-slate-950/50 rounded-xl p-2.5 border border-slate-800/80';
+      m.perks.forEach(pk => {
+        const li = document.createElement('li');
+        li.className = 'flex items-start gap-1.5';
+        li.innerHTML = `<span style="color:${m.accent};">◆</span><span>${pk}</span>`;
+        ul.appendChild(li);
+      });
+      card.appendChild(ul);
+
+      const btn = document.createElement('button');
+      btn.disabled = !isUnlocked || isActive;
+      btn.className = `w-full py-2.5 rounded-xl font-black text-xs sm:text-sm transition cursor-pointer ${
+        isActive
+          ? 'bg-amber-500/20 text-amber-300 border border-amber-400/50 cursor-default'
+          : (isUnlocked
+              ? 'bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-white shadow-lg'
+              : 'bg-slate-800 text-slate-500 cursor-not-allowed')
+      }`;
+      btn.textContent = isActive
+        ? '✓ 目前已成為此形態'
+        : (isUnlocked ? `⚡ 選擇成為【${m.name}】` : `🔒 需艦體進化至 Lv.${m.reqLevel} 才可選擇`);
+
+      btn.onclick = () => {
+        if (!isUnlocked || isActive) return;
+        selectShipMorph(m.id);
+        renderMorphCardsUI();
+      };
+      card.appendChild(btn);
+
+      container.appendChild(card);
+    });
+  }
+
+  function selectShipMorph(morphId) {
+    const targetMorph = MORPH_FORMS.find(m => m.id === morphId);
+    if (!targetMorph || player.stage < targetMorph.reqLevel) return;
+
+    const prevMorph = getActiveMorph();
+    player.morphId = morphId;
+
+    const baseShieldPool = 60 + (player.stage - 1) * 25 + (player.upgrades.shield - 1) * 22 + player.talents.def_aegis * 35;
+    player.maxShield = Math.round(baseShieldPool * targetMorph.stats.shieldMult);
+    player.shield = Math.min(player.maxShield, Math.max(player.shield, Math.round(player.maxShield * 0.6)));
+
+    sound.playEvolution();
+    spawnShockwave(player.x, player.y, 160, targetMorph.accent, 4);
+    spawnParticles(player.x, player.y, targetMorph.accent, 30, 200);
+    updateHUD();
+
+    if (prevMorph.id !== morphId) {
+      showBanner('MORPH TRANSFORMATION', `形態轉換：${targetMorph.name}`, targetMorph.perkTitle);
+    }
+  }
+
+  // ============================================================================
+  // 15. 視窗 2：軍械庫自由配裝邏輯
+  // ============================================================================
+  function openArsenalModal() {
+    if (currentState === GAME_STATE.PLAYING) currentState = GAME_STATE.PAUSED;
+    document.getElementById('newWeaponBadge').classList.add('hidden');
+    renderArsenalUI();
+    document.getElementById('arsenalModal').classList.remove('hidden');
+  }
+
+  function renderArsenalUI() {
+    const slotsEl = document.getElementById('weaponSlotsContainer');
+    const invEl = document.getElementById('weaponInventoryContainer');
+    slotsEl.innerHTML = '';
+    invEl.innerHTML = '';
+
+    SLOT_META.forEach(sm => {
+      const unlocked = player.stage >= sm.unlockStage;
+      const isSelected = player.selectedSlot === sm.key;
+      const eqUid = player.equipped[sm.key];
+      const eqWpn = eqUid ? player.inventory.find(w => w.uid === eqUid) : null;
+
+      const card = document.createElement('div');
+      card.className = `rounded-2xl p-3 border transition cursor-pointer ${
+        !unlocked
+          ? 'bg-slate-950/60 border-slate-800 opacity-50 cursor-not-allowed'
+          : (isSelected ? 'bg-sky-950/60 border-sky-400 shadow-[0_0_16px_rgba(56,189,248,0.3)]' : 'bg-slate-900/85 border-slate-700 hover:border-slate-500')
+      }`;
+
+      if (unlocked) {
+        card.onclick = () => { player.selectedSlot = sm.key; renderArsenalUI(); };
+      }
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between mb-1">
+          <span class="text-xs font-bold text-slate-200">${sm.icon} ${sm.name}</span>
+          ${unlocked
+            ? (isSelected ? '<span class="text-[10px] px-2 py-0.5 rounded bg-sky-500/30 text-sky-300 font-bold">目前選取</span>' : '<span class="text-[10px] text-slate-400">點擊選取</span>')
+            : `<span class="font-sci text-[10px] text-amber-400">Lv.${sm.unlockStage} 解鎖</span>`}
+        </div>
+        ${eqWpn
+          ? `<div class="flex items-center justify-between bg-slate-950/80 rounded-xl px-2.5 py-2 border" style="border-color:${eqWpn.color}55">
+               <div class="flex items-center gap-2 min-w-0">
+                 <span class="text-base">${eqWpn.icon}</span>
+                 <div class="truncate">
+                   <div class="text-xs font-bold truncate" style="color:${eqWpn.color}">${eqWpn.name}</div>
+                   <div class="font-sci text-[10px] text-slate-400">傷害 ${eqWpn.dmg} ｜ 間隔 ${eqWpn.cooldown}s</div>
+                 </div>
+               </div>
+             </div>`
+          : `<div class="text-xs text-slate-500 bg-slate-950/50 rounded-xl px-3 py-2 border border-dashed border-slate-700">
+               ${unlocked ? '空置插槽（請從右側點選武器裝備）' : '尚未解鎖此武裝掛載位'}
+             </div>`}
+      `;
+      slotsEl.appendChild(card);
+    });
+
+    document.getElementById('invCountText').textContent = player.inventory.length;
+    player.inventory.forEach(wpn => {
+      const equippedSlotKey = Object.keys(player.equipped).find(k => player.equipped[k] === wpn.uid);
+      const equippedSlotMeta = equippedSlotKey ? SLOT_META.find(s => s.key === equippedSlotKey) : null;
+
+      const item = document.createElement('div');
+      item.className = 'rounded-2xl p-3 border bg-slate-900/90 hover:bg-slate-800/90 transition cursor-pointer flex flex-col justify-between';
+      item.style.borderColor = `${wpn.color}66`;
+
+      item.onclick = () => {
+        const targetSlot = player.selectedSlot;
+        const slotInfo = SLOT_META.find(s => s.key === targetSlot);
+        if (!slotInfo || player.stage < slotInfo.unlockStage) return;
+
+        if (equippedSlotKey && equippedSlotKey !== targetSlot) {
+          player.equipped[equippedSlotKey] = player.equipped[targetSlot];
+        }
+        player.equipped[targetSlot] = wpn.uid;
+        sound.playUpgrade();
+        renderArsenalUI();
+      };
+
+      item.innerHTML = `
+        <div>
+          <div class="flex items-center justify-between gap-1 mb-1">
+            <span class="text-xs font-black truncate" style="color:${wpn.color}">${wpn.icon} ${wpn.name}</span>
+            ${equippedSlotMeta ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-emerald-500/25 text-emerald-300 shrink-0">已裝於${equippedSlotMeta.name.slice(0,2)}</span>` : ''}
+          </div>
+          <p class="text-[11px] text-slate-400 leading-snug mb-2">${wpn.desc}</p>
+        </div>
+        <div class="flex items-center justify-between font-sci text-[10px] pt-1.5 border-t border-slate-800">
+          <span class="text-rose-300">ATK: ${wpn.dmg}</span>
+          <span class="text-cyan-300">CD: ${wpn.cooldown}s</span>
+        </div>
+      `;
+      invEl.appendChild(item);
+    });
+  }
+
+  // ============================================================================
+  // 16. 視窗 3：星域躍遷星圖邏輯
+  // ============================================================================
+  function openStarMapModal() {
+    if (currentState === GAME_STATE.PLAYING) currentState = GAME_STATE.PAUSED;
+    renderStarMapUI();
+    document.getElementById('starMapModal').classList.remove('hidden');
+  }
+
+  function renderStarMapUI() {
+    const container = document.getElementById('sectorCardsContainer');
+    container.innerHTML = '';
+
+    SECTORS.forEach(sec => {
+      const unlocked = sectorState.unlockedSectors[sec.id];
+      const isCurrent = sectorState.currentSectorId === sec.id;
+      const bossClear = sectorState.bossDefeated[sec.id];
+      const maxStg = sectorState.maxStageReached[sec.id] || 1;
+      const activeStg = isCurrent ? sectorState.currentStageInSector : maxStg;
+      const previewBossName = sec.bossTitles[activeStg - 1] || sec.bossTitles[9];
+
+      const card = document.createElement('div');
+      card.className = `rounded-2xl p-4 border flex flex-col justify-between transition ${
+        isCurrent
+          ? 'bg-purple-950/50 border-purple-400 shadow-[0_0_20px_rgba(192,132,252,0.28)]'
+          : (unlocked ? 'bg-slate-900/90 border-slate-700 hover:border-slate-500' : 'bg-slate-950/60 border-slate-800/80 opacity-55')
+      }`;
+
+      card.innerHTML = `
+        <div>
+          <div class="flex items-center justify-between mb-1">
+            <span class="font-sci text-[10px] tracking-widest" style="color:${sec.accent}">${sec.subtitle}</span>
+            <span class="font-sci text-[10px] px-2 py-0.5 rounded bg-slate-800 text-slate-300">${sec.recLevel}</span>
+          </div>
+          <div class="text-base sm:text-lg font-black text-white mb-1 flex items-center justify-between gap-2">
+            <span>${sec.name}</span>
+            <span class="font-sci text-xs px-2 py-0.5 rounded-md bg-amber-500/20 text-amber-300 border border-amber-400/40">
+              關卡 ${activeStg}/10
+            </span>
+          </div>
+          <p class="text-xs text-slate-300 mb-2.5">${sec.desc}</p>
+          <div class="text-[11px] bg-slate-950/70 rounded-xl p-2 border border-slate-800 mb-3">
+            <div class="flex items-center justify-between">
+              <span class="text-rose-300 font-bold">第 ${activeStg} 關首領：</span>
+              ${bossClear ? '<span class="text-[10px] text-emerald-400 font-bold">✔ 10關全破</span>' : ''}
+            </div>
+            <div class="text-slate-200 font-bold mt-0.5">${previewBossName}</div>
+          </div>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      if (!unlocked) {
+        btn.disabled = true;
+        btn.className = 'w-full py-2 rounded-xl bg-slate-800 text-slate-500 text-xs font-bold';
+        btn.textContent = `🔒 需先擊破前一星域第 10 關主宰解鎖`;
+      } else if (isCurrent) {
+        btn.disabled = true;
+        btn.className = 'w-full py-2 rounded-xl bg-purple-500/25 border border-purple-400/50 text-purple-200 text-xs font-bold';
+        btn.textContent = `✦ 目前作戰中（第 ${sectorState.currentStageInSector} / 10 關）`;
+      } else {
+        btn.className = 'w-full py-2 rounded-xl bg-gradient-to-r from-purple-500 to-indigo-600 hover:from-purple-400 hover:to-indigo-500 text-white text-xs font-bold cursor-pointer';
+        btn.textContent = `🚀 躍遷至此星域（從第 ${maxStg} 關繼續）`;
+        btn.onclick = () => {
+          jumpToSector(sec.id, maxStg);
+          closeAllModalsAndResume();
+        };
+      }
+      card.appendChild(btn);
+      container.appendChild(card);
+    });
+  }
+
+  function jumpToSector(secId, targetStage = 1) {
+    sectorState.currentSectorId = secId;
+    sectorState.currentStageInSector = targetStage;
+    sectorState.killsInSector = 0;
+    sectorState.bossActive = false;
+    enemies = [];
+    enemyBullets = [];
+    document.getElementById('bossHudContainer').classList.add('hidden');
+    const sec = SECTORS[secId];
+    const bossName = sec.bossTitles[targetStage - 1] || sec.bossTitles[0];
+    sound.playEvolution();
+    spawnShockwave(player.x, player.y, Math.max(width, height) * 0.8, sec.accent, 6);
+    updateHUD();
+    showBanner(`HYPERSPACE JUMP // STAGE ${targetStage}/10`, `已躍遷至：${sec.name}（第 ${targetStage} 關）`, `本關首領：${bossName}`);
+  }
+
+  // ============================================================================
+  // 17. 視窗 4：雙系分岐星際進化樹加點邏輯
+  // ============================================================================
+  function openEvoTreeModal() {
+    if (currentState === GAME_STATE.PLAYING) currentState = GAME_STATE.PAUSED;
+    renderEvoTreeUI();
+    document.getElementById('evoTreeModal').classList.remove('hidden');
+  }
+
+  function renderEvoTreeUI() {
+    document.getElementById('modalEvoPoints').textContent = player.evoPoints;
+
+    const trunkList = document.getElementById('evoMainTrunkList');
+    trunkList.innerHTML = '';
+
+    EVOLUTION_STAGES.forEach(st => {
+      const unlocked = player.stage >= st.level;
+      const isCurrent = player.stage === st.level;
+      const isNextUnlockable = player.stage === st.level - 1;
+      const evoPointCost = st.level <= 3 ? 2 : (st.level <= 6 ? 3 : (st.level <= 8 ? 4 : 5));
+
+      const row = document.createElement('div');
+      row.className = `rounded-xl p-2.5 border flex items-center gap-2.5 transition ${
+        isCurrent
+          ? 'bg-cyan-950/65 border-cyan-400 shadow-[0_0_15px_rgba(34,211,238,0.3)]'
+          : (unlocked ? 'bg-slate-900/90 border-slate-700' : (isNextUnlockable ? 'bg-slate-900/95 border-fuchsia-400/70' : 'bg-slate-950/60 border-slate-800/80 opacity-55'))
+      }`;
+
+      const c = document.createElement('canvas');
+      c.width = 50;
+      c.height = 50;
+      c.className = 'shrink-0 bg-slate-950/90 rounded-lg border border-slate-800';
+      const cCtx = c.getContext('2d');
+      cCtx.translate(25, 27);
+      drawSpaceshipGraphic(cCtx, st.level, 0.4, { scale: 0.42, hideDrones: true });
+      row.appendChild(c);
+
+      const info = document.createElement('div');
+      info.className = 'flex-1 min-w-0 text-left';
+      info.innerHTML = `
+        <div class="flex items-center justify-between gap-1">
+          <span class="font-sci text-[11px] font-bold ${unlocked ? 'text-cyan-300' : 'text-slate-400'}">Lv.${st.level} ${st.name}</span>
+          ${isCurrent ? '<span class="text-[9px] px-1.5 py-0.5 rounded bg-cyan-500/25 text-cyan-200 font-bold">目前</span>' : ''}
+        </div>
+        <div class="text-[10px] text-slate-300 truncate">${st.desc}</div>
+        <div class="font-sci text-[9px] text-slate-400 mt-0.5">插槽：${st.slotsUnlocked.length} 個 ｜ 經驗：${st.expRequired}</div>
+      `;
+      row.appendChild(info);
+
+      if (isNextUnlockable) {
+        const upBtn = document.createElement('button');
+        const canAfford = player.evoPoints >= evoPointCost;
+        upBtn.disabled = !canAfford;
+        upBtn.className = `shrink-0 px-2.5 py-1.5 rounded-lg font-bold text-[11px] transition cursor-pointer ${
+          canAfford
+            ? 'bg-gradient-to-r from-fuchsia-500 to-cyan-500 hover:from-fuchsia-400 hover:to-cyan-400 text-white shadow-[0_0_12px_rgba(217,70,239,0.5)]'
+            : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+        }`;
+        upBtn.innerHTML = `🧬 進化<br><span class="font-sci text-[10px]">${evoPointCost} 點</span>`;
+        upBtn.onclick = () => {
+          if (player.evoPoints >= evoPointCost && player.stage === st.level - 1) {
+            player.evoPoints -= evoPointCost;
+            evolveShipToNextStage(true);
+            updateEvoPointBadge();
+            renderEvoTreeUI();
+            updateHUD();
+          }
+        };
+        row.appendChild(upBtn);
+      }
+
+      trunkList.appendChild(row);
+    });
+
+    renderBranchNodes('attack', document.getElementById('branchAttackList'), 'rose');
+    renderBranchNodes('defense', document.getElementById('branchDefenseList'), 'indigo');
+  }
+
+  function renderBranchNodes(branchKey, container, themeColor) {
+    container.innerHTML = '';
+    const nodes = TALENT_TREE_NODES[branchKey];
+
+    nodes.forEach((node, idx) => {
+      const curRank = player.talents[node.id] || 0;
+      const isMax = curRank >= node.maxRank;
+      const stageOk = player.stage >= node.reqStage;
+      const prevOk = !node.reqNode || (player.talents[node.reqNode] || 0) >= 1;
+      const unlocked = stageOk && prevOk;
+      const canInvest = unlocked && !isMax && player.evoPoints >= node.cost;
+
+      if (idx > 0) {
+        const line = document.createElement('div');
+        line.className = `w-0.5 h-3 mx-auto -my-1.5 ${unlocked ? (themeColor === 'rose' ? 'bg-rose-400' : 'bg-indigo-400') : 'bg-slate-700'}`;
+        container.appendChild(line);
+      }
+
+      const card = document.createElement('div');
+      card.className = `rounded-xl p-3 border transition ${
+        !unlocked
+          ? 'bg-slate-950/60 border-slate-800 opacity-55'
+          : (curRank > 0
+              ? (themeColor === 'rose' ? 'bg-rose-950/55 border-rose-400/70' : 'bg-indigo-950/55 border-indigo-400/70')
+              : 'bg-slate-900/90 border-slate-700')
+      }`;
+
+      card.innerHTML = `
+        <div class="flex items-center justify-between gap-2 mb-1">
+          <div class="flex items-center gap-1.5">
+            <span class="text-base">${node.icon}</span>
+            <span class="text-xs sm:text-sm font-black text-white">${node.name}</span>
+          </div>
+          <span class="font-sci text-xs font-bold px-2 py-0.5 rounded bg-slate-950/80 ${themeColor === 'rose' ? 'text-rose-300' : 'text-indigo-300'}">
+            ${curRank} / ${node.maxRank}
+          </span>
+        </div>
+        <p class="text-[11px] text-slate-300 mb-2">${node.desc}</p>
+        <div class="flex items-center justify-between">
+          <span class="font-sci text-[10px] ${unlocked ? 'text-slate-400' : 'text-amber-400'}">
+            ${!stageOk ? `🔒 需艦體 Lv.${node.reqStage}` : (!prevOk ? '🔒 需先點亮前置節點' : `消耗：${node.cost} 進化點`)}
+          </span>
+        </div>
+      `;
+
+      const btn = document.createElement('button');
+      btn.disabled = !canInvest;
+      btn.className = `mt-2 w-full py-1.5 rounded-lg text-xs font-bold transition cursor-pointer ${
+        isMax
+          ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/40 cursor-default'
+          : (canInvest
+              ? (themeColor === 'rose'
+                  ? 'bg-gradient-to-r from-rose-600 to-orange-500 hover:from-rose-500 hover:to-orange-400 text-white shadow-md'
+                  : 'bg-gradient-to-r from-indigo-600 to-cyan-500 hover:from-indigo-500 hover:to-cyan-400 text-white shadow-md')
+              : 'bg-slate-800 text-slate-500 cursor-not-allowed')
+      }`;
+      btn.textContent = isMax ? '✦ 已達最高等級' : (canInvest ? `＋ 投資加點 (-${node.cost} 🧬)` : '點數不足或未解鎖');
+
+      btn.onclick = () => {
+        if (!canInvest) return;
+        player.evoPoints -= node.cost;
+        player.talents[node.id] = curRank + 1;
+
+        if (node.id === 'def_aegis') {
+          const morph = getActiveMorph();
+          const bonus = Math.round(35 * morph.stats.shieldMult);
+          player.maxShield += bonus;
+          player.shield = Math.min(player.maxShield, player.shield + bonus);
+        }
+
+        sound.playUpgrade();
+        updateEvoPointBadge();
+        renderEvoTreeUI();
+        updateHUD();
+      };
+
+      card.appendChild(btn);
+      container.appendChild(card);
+    });
+  }
+
+  function resetBranchTalents() {
+    let refunded = 0;
+    const morph = getActiveMorph();
+    ['attack', 'defense'].forEach(branch => {
+      TALENT_TREE_NODES[branch].forEach(node => {
+        const rank = player.talents[node.id] || 0;
+        if (rank > 0) {
+          refunded += rank * node.cost;
+          if (node.id === 'def_aegis') {
+            const minus = Math.round(rank * 35 * morph.stats.shieldMult);
+            player.maxShield = Math.max(50, player.maxShield - minus);
+            player.shield = Math.min(player.shield, player.maxShield);
+          }
+          player.talents[node.id] = 0;
+        }
+      });
+    });
+
+    if (refunded > 0) {
+      player.evoPoints += refunded;
+      sound.playUpgrade();
+      updateEvoPointBadge();
+      renderEvoTreeUI();
+      updateHUD();
+    }
+  }
+
+  // ============================================================================
+  // 18. HUD 更新
+  // ============================================================================
+  function updateHUD() {
+    const st = EVOLUTION_STAGES[player.stage - 1];
+    const morph = getActiveMorph();
+    const sec = SECTORS[sectorState.currentSectorId];
+
+    document.getElementById('hudStageBadge').textContent = `LV.${st.level}`;
+    document.getElementById('hudStageName').textContent = st.name;
+
+    const specTag = document.getElementById('hudSpecTag');
+    specTag.textContent = morph.name.slice(0, 4);
+    specTag.style.color = morph.accent;
+    specTag.style.borderColor = `${morph.accent}66`;
+
+    document.getElementById('hudSectorStage').textContent = `STAGE ${sectorState.currentStageInSector} / 10`;
+    document.getElementById('hudSectorName').textContent = sec.name;
+    document.getElementById('hudSectorName').style.color = sec.accent;
+
+    if (player.stage >= 10) {
+      document.getElementById('hudExpText').textContent = 'MAX EVOLUTION';
+      document.getElementById('hudExpBar').style.width = '100%';
+    } else {
+      const next = EVOLUTION_STAGES[player.stage];
+      const prevExp = st.expRequired;
+      const pct = Math.min(100, Math.max(0, ((player.exp - prevExp) / (next.expRequired - prevExp)) * 100));
+      document.getElementById('hudExpText').textContent = `${Math.floor(player.exp)} / ${next.expRequired}`;
+      document.getElementById('hudExpBar').style.width = `${pct}%`;
+    }
+
+    document.getElementById('hudHpText').textContent = `${Math.ceil(player.hp)}/${player.maxHp}`;
+    document.getElementById('hudHpBar').style.width = `${(player.hp / player.maxHp) * 100}%`;
+    document.getElementById('hudShieldText').textContent = `${Math.ceil(player.shield)}/${player.maxShield}`;
+    document.getElementById('hudShieldBar').style.width = `${(player.shield / player.maxShield) * 100}%`;
+
+    document.getElementById('hudStardust').textContent = player.stardust;
+    document.getElementById('hudScore').textContent = player.score.toLocaleString();
+
+    const upgMap = [
+      { key: 'power', btn: 'upgPower', lvl: 'lvlPower', cost: 'costPower' },
+      { key: 'fireRate', btn: 'upgRate', lvl: 'lvlRate', cost: 'costRate' },
+      { key: 'shield', btn: 'upgShield', lvl: 'lvlShield', cost: 'costShield' },
+      { key: 'magnet', btn: 'upgMagnet', lvl: 'lvlMagnet', cost: 'costMagnet' }
+    ];
+    upgMap.forEach(item => {
+      const c = getUpgradeCost(item.key);
+      document.getElementById(item.lvl).textContent = `Lv.${player.upgrades[item.key]}`;
+      document.getElementById(item.cost).textContent = c;
+      document.getElementById(item.btn).disabled = player.stardust < c;
+    });
+
+    const ultBtn = document.getElementById('btnUltimate');
+    const ultText = document.getElementById('ultStatusText');
+    if (player.stage < 3) {
+      ultBtn.disabled = true;
+      ultBtn.classList.remove('nova-ready');
+      ultText.textContent = 'Lv.3 解鎖';
+    } else if (player.ultCooldown > 0) {
+      ultBtn.disabled = true;
+      ultBtn.classList.remove('nova-ready');
+      ultText.textContent = `充能 ${player.ultCooldown.toFixed(1)}s`;
+    } else {
+      ultBtn.disabled = false;
+      ultBtn.classList.add('nova-ready');
+      ultText.textContent = '已就緒 [SPACE]';
+    }
+  }
+
+  // ============================================================================
+  // 19. 主更新與渲染迴圈
+  // ============================================================================
+  function updateGame(dt) {
+    globalTime += dt;
+    if (screenShake > 0) screenShake = Math.max(0, screenShake - dt * 35);
+    if (bannerTimer > 0) {
+      bannerTimer -= dt;
+      if (bannerTimer <= 0) document.getElementById('bannerToast').classList.add('hidden');
+    }
+
+    if (currentState !== GAME_STATE.PLAYING) return;
+
+    const moveSpd = 460;
+    let kx = 0, ky = 0;
+    if (keys['ArrowLeft'] || keys['KeyA']) kx -= 1;
+    if (keys['ArrowRight'] || keys['KeyD']) kx += 1;
+    if (keys['ArrowUp'] || keys['KeyW']) ky -= 1;
+    if (keys['ArrowDown'] || keys['KeyS']) ky += 1;
+    if (kx !== 0 || ky !== 0) {
+      const len = Math.hypot(kx, ky);
+      player.targetX = Math.max(24, Math.min(width - 24, player.x + (kx / len) * moveSpd * dt * 2.4));
+      player.targetY = Math.max(65, Math.min(height - 75, player.y + (ky / len) * moveSpd * dt * 2.4));
+    }
+
+    player.x += (player.targetX - player.x) * Math.min(1, dt * 16);
+    player.y += (player.targetY - player.y) * Math.min(1, dt * 16);
+
+    if (player.invulnTimer > 0) player.invulnTimer -= dt;
+    if (player.ultCooldown > 0) player.ultCooldown = Math.max(0, player.ultCooldown - dt);
+
+    if (player.morphId === 'titan_bastion') {
+      player.titanPulseTimer += dt;
+      if (player.titanPulseTimer >= 5.0) {
+        player.titanPulseTimer = 0;
+        spawnShockwave(player.x, player.y, 190, '#f59e0b', 4);
+        enemies.forEach(e => {
+          if (!e.dead && Math.hypot(e.x - player.x, e.y - player.y) < 190) {
+            e.y -= 35;
+            damageEnemy(e, 45 * (1 + player.stage * 0.25));
+          }
+        });
+      }
+    }
+
+    if (player.talents.def_nanobot > 0 && player.hp < player.maxHp) {
+      player.hp = Math.min(player.maxHp, player.hp + player.talents.def_nanobot * 2.5 * dt);
+    }
+
+    if (player.shield < player.maxShield) {
+      if (player.shieldRegenTimer > 0) {
+        player.shieldRegenTimer -= dt;
+      } else {
+        const aegisBonus = 1 + player.talents.def_aegis * 0.12;
+        const morphShieldRegen = player.morphId === 'titan_bastion' ? 1.5 : 1.0;
+        const regenRate = (6 + player.upgrades.shield * 3) * (player.stage >= 9 ? 1.5 : 1) * aegisBonus * morphShieldRegen;
+        player.shield = Math.min(player.maxShield, player.shield + regenRate * dt);
+      }
+    }
+
+    updatePlayerWeapons(dt);
+    spawnEnemyWave(dt);
+
+    // 更新玩家子彈
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      if (!b.trail) b.trail = [];
+      b.trail.push({ x: b.x, y: b.y });
+      if (b.trail.length > (b.type === 'railgun' ? 8 : 6)) b.trail.shift();
+
+      if (b.homing) {
+        const target = findNearestEnemy(b.x, b.y);
+        if (target) {
+          const desired = Math.atan2(target.y - b.y, target.x - b.x);
+          const spd = Math.hypot(b.vx, b.vy);
+          b.vx += (Math.cos(desired) * spd - b.vx) * Math.min(1, dt * 8);
+          b.vy += (Math.sin(desired) * spd - b.vy) * Math.min(1, dt * 8);
+        }
+      }
+      b.x += b.vx * dt;
+      b.y += b.vy * dt;
+
+      if (b.y < -60 || b.y > height + 60 || b.x < -60 || b.x > width + 60) {
+        bullets.splice(i, 1);
+        continue;
+      }
+
+      for (let j = 0; j < enemies.length; j++) {
+        const e = enemies[j];
+        if (e.dead) continue;
+        if (b.hitIds && b.hitIds.has(e.id)) continue;
+
+        if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
+          damageEnemy(e, b.dmg);
+          spawnParticles(b.x, b.y, b.color, 4, 80);
+
+          if (b.type === 'tesla') triggerTeslaChain(e, b.dmg);
+          if (b.splash) {
+            spawnShockwave(b.x, b.y, b.splash, b.color, 3);
+            enemies.forEach(other => {
+              if (!other.dead && other.id !== e.id && Math.hypot(other.x - b.x, other.y - b.y) <= b.splash) {
+                damageEnemy(other, b.dmg * 0.65);
+              }
+            });
+          }
+
+          if (b.pierce && b.pierce > 1) {
+            b.pierce--;
+            b.hitIds.add(e.id);
+          } else {
+            bullets.splice(i, 1);
+          }
+          break;
+        }
+      }
+    }
+
+    // 更新敵機與 Boss
+    for (let i = enemies.length - 1; i >= 0; i--) {
+      const e = enemies[i];
+      if (e.dead) { enemies.splice(i, 1); continue; }
+      if (e.hitFlash > 0) e.hitFlash -= dt;
+
+      if (e.type === 'meteor') {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        e.rot += e.rotSpeed * dt;
+      } else if (e.type === 'scout') {
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+        if (e.x < 30 || e.x > width - 30) e.vx *= -1;
+        e.shootTimer -= dt;
+        if (e.shootTimer <= 0) {
+          e.shootTimer = 2.0;
+          const ang = Math.atan2(player.y - e.y, player.x - e.x);
+          enemyBullets.push({ x: e.x, y: e.y + 12, vx: Math.cos(ang) * 240, vy: Math.sin(ang) * 240, radius: 4.5, dmg: 14 * SECTORS[sectorState.currentSectorId].enemyScale, color: e.accentColor });
+        }
+      } else if (e.type === 'kamikaze') {
+        const ang = Math.atan2(player.y - e.y, player.x - e.x);
+        e.vx = Math.cos(ang) * 145;
+        e.vy = Math.max(135, Math.sin(ang) * 185);
+        e.x += e.vx * dt;
+        e.y += e.vy * dt;
+      } else if (e.type === 'cruiser') {
+        e.y += e.vy * dt;
+        e.shootTimer -= dt;
+        if (e.shootTimer <= 0) {
+          e.shootTimer = 2.2;
+          [-0.22, 0, 0.22].forEach(offset => {
+            const ang = Math.atan2(player.y - e.y, player.x - e.x) + offset;
+            enemyBullets.push({ x: e.x, y: e.y + 18, vx: Math.cos(ang) * 260, vy: Math.sin(ang) * 260, radius: 5, dmg: 16 * SECTORS[sectorState.currentSectorId].enemyScale, color: '#fb7185' });
+          });
+        }
+      } else if (e.type === 'boss') {
+        if (e.y < e.targetY) e.y += e.vy * dt;
+        else {
+          e.x += e.vx * dt;
+          if (e.x < e.radius + 25 || e.x > width - e.radius - 25) e.vx *= -1;
+        }
+        e.shootTimer -= dt;
+        if (e.shootTimer <= 0) {
+          e.phase = (e.phase + 1) % 3;
+          e.shootTimer = 1.65;
+          const dmgScale = 16 * SECTORS[sectorState.currentSectorId].enemyScale;
+          if (e.phase === 0) {
+            for (let k = 0; k < 12; k++) {
+              const a = (k * Math.PI * 2) / 12 + globalTime;
+              enemyBullets.push({ x: e.x, y: e.y, vx: Math.cos(a) * 230, vy: Math.sin(a) * 230, radius: 5.5, dmg: dmgScale, color: e.accentColor });
+            }
+          } else if (e.phase === 1) {
+            [-0.28, -0.14, 0, 0.14, 0.28].forEach(off => {
+              const ang = Math.atan2(player.y - e.y, player.x - e.x) + off;
+              enemyBullets.push({ x: e.x, y: e.y + 20, vx: Math.cos(ang) * 310, vy: Math.sin(ang) * 310, radius: 6, dmg: dmgScale * 1.15, color: '#fbbf24' });
+            });
+          } else {
+            [-36, 36].forEach(ox => {
+              enemyBullets.push({ x: e.x + ox, y: e.y + 25, vx: 0, vy: 340, radius: 7, dmg: dmgScale * 1.2, color: '#f43f5e' });
+            });
+          }
+        }
+      }
+
+      if (e.y > height + 90) { enemies.splice(i, 1); continue; }
+
+      if (Math.hypot(e.x - player.x, e.y - player.y) < e.radius + 16) {
+        damagePlayer(e.type === 'boss' ? 35 : 22);
+        if (e.type !== 'boss') {
+          e.dead = true;
+          onEnemyDestroyed(e);
+          enemies.splice(i, 1);
+        }
+      }
+    }
+
+    // 更新敵方子彈
+    for (let i = enemyBullets.length - 1; i >= 0; i--) {
+      const eb = enemyBullets[i];
+      eb.x += eb.vx * dt;
+      eb.y += eb.vy * dt;
+      if (eb.y > height + 40 || eb.y < -40 || eb.x < -40 || eb.x > width + 40) {
+        enemyBullets.splice(i, 1);
+        continue;
+      }
+      if (Math.hypot(eb.x - player.x, eb.y - player.y) < eb.radius + 13) {
+        damagePlayer(eb.dmg);
+        enemyBullets.splice(i, 1);
+      }
+    }
+
+    // 更新掉落物
+    const magnetRange = 85 + (player.upgrades.magnet - 1) * 45 + player.stage * 8;
+    for (let i = pickups.length - 1; i >= 0; i--) {
+      const p = pickups[i];
+      p.vx *= 0.94;
+      p.vy += 42 * dt;
+      const dist = Math.hypot(player.x - p.x, player.y - p.y);
+
+      if (dist < magnetRange) {
+        const ang = Math.atan2(player.y - p.y, player.x - p.x);
+        p.vx += Math.cos(ang) * 950 * dt;
+        p.vy += Math.sin(ang) * 950 * dt;
+      }
+
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+
+      if (p.y > height + 40) { pickups.splice(i, 1); continue; }
+
+      if (dist < 26) {
+        if (p.type === 'exp') {
+          player.exp += p.value;
+          player.score += p.value * 2;
+          sound.playPickup('exp');
+          checkEvolution();
+        } else if (p.type === 'stardust') {
+          player.stardust += p.value;
+          player.score += p.value * 3;
+          sound.playPickup('stardust');
+        } else if (p.type === 'evopoint') {
+          player.evoPoints += p.value;
+          player.score += 150;
+          sound.playPickup('evopoint');
+          updateEvoPointBadge();
+          spawnShockwave(player.x, player.y, 68, '#e879f9', 2.5);
+          addFloatingText(player.x, player.y - 52, `🧬 獲得基因進化點 +${p.value}！（按 [P] 加點）`, '#f0abfc', 15);
+        } else if (p.type === 'weapon') {
+          player.inventory.unshift(p.weaponData);
+          sound.playPickup('weapon');
+          document.getElementById('newWeaponBadge').classList.remove('hidden');
+          addFloatingText(player.x, player.y - 34, `獲得武器：${p.weaponData.name}`, p.weaponData.color, 14);
+          autoEquipUnlockedSlots();
+        }
+        pickups.splice(i, 1);
+      }
+    }
+
+    // 更新粒子與震盪波
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const sw = shockwaves[i];
+      sw.life -= dt;
+      sw.radius = sw.maxRadius * (1 - sw.life / sw.maxLife);
+      if (sw.life <= 0) shockwaves.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatingTexts.splice(i, 1);
+    }
+    for (let i = lightningArcs.length - 1; i >= 0; i--) {
+      lightningArcs[i].life -= dt;
+      if (lightningArcs[i].life <= 0) lightningArcs.splice(i, 1);
+    }
+
+    updateHUD();
+  }
+
+  function renderGame(dt) {
+    ctx.save();
+    if (screenShake > 0) {
+      ctx.translate((Math.random() - 0.5) * screenShake, (Math.random() - 0.5) * screenShake);
+    }
+
+    drawBackground(dt);
+
+    // 繪製掉落物（EXP、星塵、基因進化點、武器箱）
+    pickups.forEach(p => {
+      ctx.save();
+      ctx.translate(p.x, p.y);
+      if (p.type === 'exp') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.shadowColor = '#38bdf8';
+        ctx.shadowBlur = 10;
+        ctx.rotate(globalTime * 3);
+        ctx.fillRect(-p.radius * 0.7, -p.radius * 0.7, p.radius * 1.4, p.radius * 1.4);
+      } else if (p.type === 'stardust') {
+        ctx.fillStyle = '#fde047';
+        ctx.shadowColor = '#facc15';
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.arc(0, 0, p.radius * 0.85, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.type === 'evopoint') {
+        ctx.rotate(globalTime * 3.5);
+        ctx.fillStyle = '#e879f9';
+        ctx.shadowColor = '#d946ef';
+        ctx.shadowBlur = 16;
+        ctx.beginPath();
+        ctx.moveTo(0, -11); ctx.lineTo(9, 0); ctx.lineTo(0, 11); ctx.lineTo(-9, 0);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (p.type === 'weapon') {
+        ctx.rotate(Math.sin(globalTime * 4) * 0.25);
+        ctx.fillStyle = '#0f172a';
+        ctx.strokeStyle = p.weaponData.color;
+        ctx.shadowColor = p.weaponData.color;
+        ctx.shadowBlur = 14;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        for (let k = 0; k < 6; k++) {
+          const a = (k * Math.PI) / 3;
+          const vx = Math.cos(a) * p.radius;
+          const vy = Math.sin(a) * p.radius;
+          if (k === 0) ctx.moveTo(vx, vy);
+          else ctx.lineTo(vx, vy);
+        }
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = p.weaponData.color;
+        ctx.font = 'bold 10px Orbitron, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('W', 0, 1);
+      }
+      ctx.restore();
+    });
+
+    // 繪製華麗升級版玩家子彈特效
+    bullets.forEach(b => {
+      ctx.save();
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 14;
+
+      if (b.trail && b.trail.length > 1) {
+        for (let t = 0; t < b.trail.length - 1; t++) {
+          const ratio = (t + 1) / b.trail.length;
+          ctx.globalAlpha = ratio * 0.45;
+          ctx.strokeStyle = b.color;
+          ctx.lineWidth = b.radius * ratio * 1.4;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(b.trail[t].x, b.trail[t].y);
+          ctx.lineTo(b.trail[t + 1].x, b.trail[t + 1].y);
+          ctx.stroke();
+        }
+        ctx.globalAlpha = 1;
+      }
+
+      if (b.type === 'railgun') {
+        const grad = ctx.createLinearGradient(b.x, b.y - 34, b.x, b.y + 34);
+        grad.addColorStop(0, '#ffffff');
+        grad.addColorStop(0.5, b.color);
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.fillRect(b.x - 5, b.y - 34, 10, 68);
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(b.x - 1.8, b.y - 30, 3.6, 56);
+      } else if (b.type === 'missile') {
+        ctx.translate(b.x, b.y);
+        ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(0, 9, 4 + Math.sin(globalTime * 50) * 1.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -11); ctx.lineTo(5, 7); ctx.lineTo(0, 4); ctx.lineTo(-5, 7);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, -3, 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (b.type === 'solar') {
+        ctx.translate(b.x, b.y);
+        const halo = ctx.createRadialGradient(0, 0, 2, 0, 0, b.radius * 2.1);
+        halo.addColorStop(0, '#ffffff');
+        halo.addColorStop(0.4, b.color);
+        halo.addColorStop(1, 'transparent');
+        ctx.fillStyle = halo;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 2.1, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.rotate(globalTime * 8);
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(-b.radius * 0.85, -b.radius * 0.85, b.radius * 1.7, b.radius * 1.7);
+      } else if (b.type === 'tesla') {
+        ctx.translate(b.x, b.y);
+        ctx.fillStyle = '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 2.2;
+        ctx.beginPath();
+        for (let s = 0; s < 8; s++) {
+          const ang = (s * Math.PI * 2) / 8 + globalTime * 15;
+          const r = b.radius * (0.8 + Math.random() * 0.55);
+          if (s === 0) ctx.moveTo(Math.cos(ang) * r, Math.sin(ang) * r);
+          else ctx.lineTo(Math.cos(ang) * r, Math.sin(ang) * r);
+        }
+        ctx.closePath();
+        ctx.stroke();
+      } else if (b.type === 'laser') {
+        ctx.translate(b.x, b.y);
+        ctx.rotate(Math.atan2(b.vy, b.vx) + Math.PI / 2);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.roundRect(-b.radius * 0.85, -14, b.radius * 1.7, 28, 4);
+        ctx.fill();
+        ctx.fillStyle = b.core || '#ffffff';
+        ctx.beginPath();
+        ctx.roundRect(-b.radius * 0.35, -11, b.radius * 0.7, 22, 2);
+        ctx.fill();
+      } else {
+        ctx.translate(b.x, b.y);
+        ctx.fillStyle = b.color;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 1.15, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = b.core || '#ffffff';
+        ctx.beginPath();
+        ctx.arc(0, 0, b.radius * 0.52, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    });
+
+    // 繪製敵機與 Boss
+    enemies.forEach(e => drawEnemyModel(e));
+
+    // 繪製敵方子彈
+    enemyBullets.forEach(eb => {
+      ctx.save();
+      ctx.fillStyle = eb.color;
+      ctx.shadowColor = eb.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(eb.x, eb.y, eb.radius, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    // 繪製玩家飛船
+    if (currentState !== GAME_STATE.GAMEOVER) {
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      if (player.invulnTimer > 0 && Math.floor(globalTime * 18) % 2 === 0) {
+        ctx.globalAlpha = 0.5;
+      }
+      drawSpaceshipGraphic(ctx, player.stage, globalTime);
+
+      if (player.shield > 0) {
+        const sAlpha = Math.min(0.45, (player.shield / player.maxShield) * 0.35);
+        ctx.strokeStyle = `rgba(56, 189, 248, ${sAlpha})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, 28 + player.stage * 1.5, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // 連鎖閃電弧光
+    lightningArcs.forEach(arc => {
+      ctx.save();
+      ctx.strokeStyle = '#d8b4fe';
+      ctx.shadowColor = '#a855f7';
+      ctx.shadowBlur = 12;
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.moveTo(arc.x1, arc.y1);
+      const midX = (arc.x1 + arc.x2) / 2 + (Math.random() - 0.5) * 24;
+      const midY = (arc.y1 + arc.y2) / 2 + (Math.random() - 0.5) * 24;
+      ctx.lineTo(midX, midY);
+      ctx.lineTo(arc.x2, arc.y2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    // 震盪波與爆炸粒子
+    shockwaves.forEach(sw => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife);
+      ctx.strokeStyle = sw.color;
+      ctx.lineWidth = sw.lineWidth;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    });
+
+    particles.forEach(pt => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    floatingTexts.forEach(ft => {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.font = `bold ${ft.size}px "Noto Sans TC", sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  let lastFrameTime = performance.now();
+  function gameLoop(now) {
+    const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+    lastFrameTime = now;
+    updateGame(dt);
+    renderGame(dt);
+    requestAnimationFrame(gameLoop);
+  }
+
+  // ============================================================================
+  // 20. 按鈕事件綁定與啟動
+  // ============================================================================
+  document.getElementById('btnStartGame').addEventListener('click', () => {
+    sound.init();
+    resetGame();
+    currentState = GAME_STATE.PLAYING;
+    document.getElementById('startScreen').classList.add('hidden');
+    document.getElementById('hudTop').classList.remove('hidden');
+    document.getElementById('hudBottom').classList.remove('hidden');
+    showBanner('SECTOR 01 // STAGE 1/10', '遠征開始：蔚藍星雲邊境（第 1 關）', '擊敗本關首領「星雲巡邏機・阿爾法」即可晉級下一關！');
+  });
+
+  document.getElementById('btnRestartGame').addEventListener('click', () => {
+    sound.init();
+    resetGame();
+    currentState = GAME_STATE.PLAYING;
+    document.getElementById('gameOverModal').classList.add('hidden');
+  });
+
+  document.getElementById('btnRestartFromModal').addEventListener('click', () => {
+    closeAllModals();
+    resetGame();
+    currentState = GAME_STATE.PLAYING;
+  });
+
+  document.getElementById('btnOpenMorph').addEventListener('click', openMorphModal);
+  document.getElementById('btnCloseMorph').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnResumeMorph').addEventListener('click', closeAllModalsAndResume);
+
+  document.getElementById('btnOpenArsenal').addEventListener('click', openArsenalModal);
+  document.getElementById('btnCloseArsenal').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnResumeArsenal').addEventListener('click', closeAllModalsAndResume);
+
+  document.getElementById('btnOpenStarMap').addEventListener('click', openStarMapModal);
+  document.getElementById('btnCloseStarMap').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnResumeStarMap').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnSummonBossNow').addEventListener('click', () => {
+    closeAllModalsAndResume();
+    if (!sectorState.bossActive) spawnSectorBoss();
+  });
+
+  document.getElementById('btnOpenEvoTree').addEventListener('click', openEvoTreeModal);
+  document.getElementById('btnCloseEvoTree').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnResumeEvoTree').addEventListener('click', closeAllModalsAndResume);
+  document.getElementById('btnResetTalents').addEventListener('click', resetBranchTalents);
+
+  document.getElementById('upgPower').addEventListener('click', () => buyUpgrade('power'));
+  document.getElementById('upgRate').addEventListener('click', () => buyUpgrade('fireRate'));
+  document.getElementById('upgShield').addEventListener('click', () => buyUpgrade('shield'));
+  document.getElementById('upgMagnet').addEventListener('click', () => buyUpgrade('magnet'));
+  document.getElementById('btnUltimate').addEventListener('click', triggerUltimate);
+
+  document.getElementById('btnMute').addEventListener('click', () => {
+    sound.init();
+    const isMuted = sound.toggleMute();
+    document.getElementById('btnMute').textContent = isMuted ? '🔇' : '🔊';
+  });
+
+  window.onload = () => {
+    requestAnimationFrame(gameLoop);
+  };
+})();
+</script>
+</body>
+</html>
