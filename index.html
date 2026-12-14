@@ -184,6 +184,11 @@
           <span class="hidden sm:inline">進化樹</span>
           <span id="evoPointBadge" class="hidden absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 rounded-full bg-fuchsia-500 text-white font-sci text-[10px] font-black flex items-center justify-center shadow-[0_0_10px_#d946ef] animate-bounce">1</span>
         </button>
+        <button id="btnOpenGacha" title="星際祈願抽獎" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-amber-300 border border-amber-400/50 cursor-pointer">
+          <span class="text-base">🎰</span>
+          <span class="hidden sm:inline">星際祈願</span>
+        </button>
+        <button id="btnLangSwitch" title="切換語言 / Language" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-bold text-cyan-200 border border-cyan-400/40 cursor-pointer">🌐 繁中</button>
 
         <button id="btnMute" title="音效開關" class="glass-btn rounded-xl p-2 text-base text-sky-200 cursor-pointer">🔊</button>
       </div>
@@ -2771,6 +2776,7 @@
         }
       }
     }
+  if (window.updateCompanionAndMount) updateCompanionAndMount(dt);
 
     // 更新敵方子彈
     for (let i = enemyBullets.length - 1; i >= 0; i--) {
@@ -3052,7 +3058,10 @@
       if (player.invulnTimer > 0 && Math.floor(globalTime * 18) % 2 === 0) {
         ctx.globalAlpha = 0.5;
       }
-      drawSpaceshipGraphic(ctx, player.stage, globalTime);
+          if (window.drawPlayerMount) drawPlayerMount(ctx, player, globalTime);
+    drawSpaceshipGraphic(ctx, player.stage, globalTime);
+    if (window.drawPlayerPet) drawPlayerPet(ctx, player, globalTime);
+
 
       if (player.shield > 0) {
         const sAlpha = Math.min(0.45, (player.shield / player.maxShield) * 0.35);
@@ -3141,10 +3150,29 @@
 
   document.getElementById('btnRestartGame').addEventListener('click', () => {
     sound.init();
-    resetGame();
+        player.hp = player.maxHp;
+    player.shield = player.maxShield;
+    player.invulnTimer = 2.5;
+    player.x = width / 2;
+    player.y = height - 110;
+    sectorState.bossActive = false;
+    sectorState.killsInSector = 0;
+    sectorState.spawnTimer = 0.6;
+    document.getElementById('bossHudContainer').classList.add('hidden');
+    enemies.length = 0;
+    enemyBullets.length = 0;
+    bullets.length = 0;
+    particles.length = 0;
+    shockwaves.length = 0;
+    floatingTexts.length = 0;
+    const curSec = SECTORS[sectorState.currentSectorId];
+    const secNum = String(sectorState.currentSectorId + 1).padStart(2, '0');
+    showBanner(`SECTOR ${secNum} // STAGE ${sectorState.currentStageInSector}/10`, `重返戰場：${curSec.name}（第 ${sectorState.currentStageInSector} 關）`, '已恢復滿血滿護盾並保留所有裝備強化，重新挑戰本關！');
+
     currentState = GAME_STATE.PLAYING;
     document.getElementById('gameOverModal').classList.add('hidden');
   });
+
 
   document.getElementById('btnRestartFromModal').addEventListener('click', () => {
     closeAllModals();
@@ -3184,6 +3212,594 @@
     const isMuted = sound.toggleMute();
     document.getElementById('btnMute').textContent = isMuted ? '🔇' : '🔊';
   });
+// ============================================================================
+// 21. 三語切換系統 (繁體中文 / 简体中文 / English) & 星際祈願寵物座騎系統
+// ============================================================================
+(function initLangAndGachaSystem() {
+  const LANG_ORDER = ['zh-TW', 'zh-CN', 'en'];
+  const LANG_BTN_LABEL = { 'zh-TW': '🌐 繁中', 'zh-CN': '🌐 简中', 'en': '🌐 EN' };
+  let currentLang = localStorage.getItem('star_evo_lang') || 'zh-TW';
+  if (!LANG_ORDER.includes(currentLang)) currentLang = 'zh-TW';
+
+  const TC_TO_SC = {
+    '艦':'舰','戰':'战','進化':'进化','護盾':'护盾','雷射':'激光','飛彈':'导弹',
+    '隕石':'陨石','軍械庫':'军械库','躍遷':'跃迁','祈願':'祈愿','座騎':'座驾',
+    '寵物':'宠物','繁體':'简体','形態':'形态','選擇':'选择','星域圖':'星域图',
+    '進化樹':'进化树','超新星脈衝':'超新星脉冲','磁場':'磁场','射速':'射速',
+    '星塵':'星尘','戰績積分':'战绩积分','關卡':'关卡','首領':'首领','終極':'终极',
+    '主宰':'主宰','解鎖':'解锁','裝備':'装备','武器庫':'武器库','分解':'分解',
+    '傳說':'传说','史詩':'史诗','稀有':'稀有','普通':'普通','單抽':'单抽',
+    '十連抽':'十连抽','出戰':'出战','卸下':'卸下','已裝備':'已装备','未獲得':'未获得',
+    '重新挑戰':'重新挑战','遊戲結束':'游戏结束','重返戰場':'重返战场','恢復':'恢复',
+    '滿血':'满血','保留':'保留','強化':'强化','點擊':'点击','開始':'开始',
+    '遠征':'远征','蔚藍星雲邊境':'蔚蓝星云边境','蟲洞':'虫洞','黑洞':'黑洞',
+    '冰晶':'冰晶','絕對零度':'绝对零度','星辰光刃':'星辰光刃','創世':'创世',
+    '太陽神砲':'太阳神炮','貫穿':'贯穿','電磁':'电磁','連鎖':'连锁','電弧':'电弧',
+    '離子':'离子','散射':'散射','脈衝':'脉冲','雙子':'双子','蜂群':'蜂群',
+    '追蹤':'追踪','微型偵察艇':'微型侦察艇','雙翼攔截機':'双翼拦截机',
+    '重裝突擊艦':'重装突击舰','幽靈隱形巡洋艦':'幽灵隐形巡洋舰',
+    '星際無畏戰艦':'星际无畏战舰','烈陽聖殿護衛艦':'烈阳圣殿护卫舰',
+    '虛空審判者':'虚空审判者','星辰泰坦母艦':'星辰泰坦母舰',
+    '天界熾天使戰艦':'天界炽天使战舰','永恆星神':'永恒星神','創世方舟':'创世方舟',
+    '標準均衡型':'标准均衡型','黃金泰坦壁壘型':'黄金泰坦壁垒型',
+    '紫晶星靈母艦型':'紫晶星灵母舰型','關閉':'关闭','返回':'返回','確認':'确认',
+    '獎勵':'奖励','獲得':'获得','不足':'不足','點數':'点数','天賦':'天赋','重置':'重置'
+  };
+
+  const TC_TO_EN = {
+    '星際進化：宇宙飛船進化論 3.0': 'STAR EVOLUTION 3.0',
+    '宇宙飛船進化論': 'Spaceship Evolution',
+    '開始遠征': 'LAUNCH', '開始遊戲': 'START GAME',
+    '形態選擇': 'Morphs', '軍械庫': 'Arsenal', '星域圖': 'Star Map', '進化樹': 'Evo Tree',
+    '星際祈願': 'Gacha', '星際祈願抽獎': 'Star Gacha',
+    '星塵': 'Stardust', '戰績積分': 'Score',
+    '火力': 'Power', '射速': 'Fire Rate', '護盾': 'Shield', '磁場': 'Magnet',
+    '超新星脈衝': 'Supernova', '解鎖': 'Unlock',
+    '自由選擇進化形態 (C)': 'Select Morph Form (C)',
+    '自由裝配武器 (I)': 'Equip Weapons (I)',
+    '星域躍遷星圖 (M)': 'Sector Warp Map (M)',
+    '星際進化樹加點 (P)': 'Evolution Skill Tree (P)',
+    '音效開關': 'Toggle Audio',
+    '星域守護巨獸': 'Sector Guardian',
+    '重返戰場': 'Back to Battle',
+    '重新挑戰': 'Retry Stage',
+    '重新開始': 'Restart',
+    '遊戲結束': 'GAME OVER',
+    '進化成功！': 'EVOLUTION COMPLETE!',
+    '脈衝雷射砲': 'Pulse Laser', '雙子電漿機砲': 'Twin Plasma',
+    '離子五向散射砲': 'Ion Spread', '蜂群追蹤飛彈': 'Swarm Missile',
+    '絕對零度冰晶砲': 'Cryo Cannon', '高能貫穿磁軌砲': 'Railgun',
+    '連鎖電弧發生器': 'Tesla Arc', '星辰光刃斬擊波': 'Nova Blade',
+    '創世太陽神砲': 'Solar Cannon', '黑洞奇點引力砲': 'Vortex Singularity',
+    '普通': 'Common', '稀有': 'Rare', '史詩': 'Epic', '傳說': 'Legendary',
+    '單抽': '1x Draw', '十連抽': '10x Draw',
+    '寵物': 'Pets', '座騎': 'Mounts',
+    '出戰': 'Equip', '已裝備': 'Equipped', '卸下': 'Unequip', '未獲得': 'Locked',
+    '關閉': 'Close', '繼續戰鬥': 'Resume'
+  };
+
+  function translateString(str, targetLang) {
+    if (!str || targetLang === 'zh-TW') return str;
+    let out = str;
+    if (targetLang === 'zh-CN') {
+      const keys = Object.keys(TC_TO_SC).sort((a, b) => b.length - a.length);
+      for (const k of keys) {
+        if (out.includes(k)) out = out.split(k).join(TC_TO_SC[k]);
+      }
+      return out;
+    }
+    if (targetLang === 'en') {
+      const keys = Object.keys(TC_TO_EN).sort((a, b) => b.length - a.length);
+      for (const k of keys) {
+        if (out.includes(k)) out = out.split(k).join(TC_TO_EN[k]);
+      }
+      out = out.replace(/第\s*(\d+)\s*關/g, 'Stage $1').replace(/第\s*(\d+)\s*星域/g, 'Sector $1');
+      return out;
+    }
+    return out;
+  }
+
+  const origTextMap = new WeakMap();
+  const origTitleMap = new WeakMap();
+  let isTranslating = false;
+
+  function applyDomTranslation(root = document.body) {
+    if (!root || isTranslating) return;
+    isTranslating = true;
+    try {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+      let node;
+      while ((node = walker.nextNode())) {
+        const parent = node.parentElement;
+        if (!parent || parent.tagName === 'SCRIPT' || parent.tagName === 'STYLE' || parent.id === 'btnLangSwitch') continue;
+        const val = node.nodeValue;
+        if (!val || !val.trim()) continue;
+        if (!origTextMap.has(node)) {
+          if (/[\u4e00-\u9fa5]/.test(val)) origTextMap.set(node, val);
+          else continue;
+        }
+        const base = origTextMap.get(node);
+        const translated = translateString(base, currentLang);
+        if (node.nodeValue !== translated) node.nodeValue = translated;
+      }
+      root.querySelectorAll('[title]').forEach(el => {
+        if (!origTitleMap.has(el)) origTitleMap.set(el, el.getAttribute('title'));
+        el.setAttribute('title', translateString(origTitleMap.get(el), currentLang));
+      });
+    } finally {
+      isTranslating = false;
+    }
+  }
+
+  if (typeof window.showBanner === 'function') {
+    const _origShowBanner = window.showBanner;
+    window.showBanner = function(sub, title, desc) {
+      return _origShowBanner(
+        translateString(sub, currentLang),
+        translateString(title, currentLang),
+        translateString(desc, currentLang)
+      );
+    };
+  }
+
+  // --------------------------------------------------------------------------
+  // 寵物與座騎資料庫
+  // --------------------------------------------------------------------------
+  const PET_POOL = [
+    { id: 'pet_wisp', name: '星光精靈', rarity: 'rare', color: '#38bdf8', core: '#e0f2fe', dmgMult: 0.35, cd: 0.95, bonusText: '伴飛追蹤星光彈｜全傷 +8%', dmgBonus: 0.08, shape: 'orb' },
+    { id: 'pet_pup', name: '雷霆機甲犬', rarity: 'rare', color: '#facc15', core: '#fef9c3', dmgMult: 0.42, cd: 0.80, bonusText: '高頻電漿連射｜射速 +10%', dmgBonus: 0.06, shape: 'mech' },
+    { id: 'pet_cryo', name: '冰晶幼龍', rarity: 'epic', color: '#22d3ee', core: '#ffffff', dmgMult: 0.62, cd: 0.78, bonusText: '冰晶貫穿吐息｜全傷 +15%', dmgBonus: 0.15, shape: 'dragon' },
+    { id: 'pet_phoenix', name: '烈焰火鳳', rarity: 'epic', color: '#fb7185', core: '#fef08a', dmgMult: 0.68, cd: 0.75, bonusText: '赤焰鳳凰火羽｜全傷 +18%', dmgBonus: 0.18, shape: 'phoenix' },
+    { id: 'pet_void', name: '虛空小幽靈', rarity: 'legendary', color: '#c084fc', core: '#f3e8ff', dmgMult: 0.95, cd: 0.62, bonusText: '雙發虛空激光｜全傷 +28%', dmgBonus: 0.28, shape: 'phantom' },
+    { id: 'pet_dragon', name: '創世星神龍', rarity: 'legendary', color: '#fbbf24', core: '#ffffff', dmgMult: 1.25, cd: 0.52, bonusText: '三連神聖龍息｜全傷 +40%', dmgBonus: 0.40, shape: 'dragon' }
+  ];
+
+  const MOUNT_POOL = [
+    { id: 'mnt_ring', name: '疾風能量光輪', rarity: 'rare', color: '#2dd4bf', wingColor: '#99f6e4', dmgBonus: 0.10, shieldBonus: 0.25, bonusText: '全傷 +10%｜護盾上限 +25%', style: 'ring' },
+    { id: 'mnt_wings', name: '緋紅熾天使光翼', rarity: 'epic', color: '#f43f5e', wingColor: '#fda4af', dmgBonus: 0.22, shieldBonus: 0.30, bonusText: '全傷 +22%｜護盾上限 +30%', style: 'wings' },
+    { id: 'mnt_lotus', name: '寒冰星雲蓮座', rarity: 'epic', color: '#38bdf8', wingColor: '#bae6fd', dmgBonus: 0.18, shieldBonus: 0.45, bonusText: '全傷 +18%｜護盾上限 +45%', style: 'lotus' },
+    { id: 'mnt_chariot', name: '黃金聖殿戰車', rarity: 'legendary', color: '#fbbf24', wingColor: '#fef08a', dmgBonus: 0.35, shieldBonus: 0.60, bonusText: '全傷 +35%｜護盾上限 +60%', style: 'chariot' },
+    { id: 'mnt_throne', name: '紫晶黑洞王座', rarity: 'legendary', color: '#a855f7', wingColor: '#f0abfc', dmgBonus: 0.50, shieldBonus: 0.75, bonusText: '全傷 +50%｜護盾上限 +75%', style: 'throne' }
+  ];
+
+  const STORAGE_KEY = 'star_evo_gacha_save_v1';
+  let gachaState = {
+    ownedPets: [],
+    ownedMounts: [],
+    equippedPet: null,
+    equippedMount: null
+  };
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (saved) gachaState = Object.assign(gachaState, saved);
+  } catch (e) {}
+
+  function saveGachaState() {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(gachaState)); } catch (e) {}
+  }
+
+  function getStardust() {
+    if (typeof player !== 'undefined' && typeof player.stardust === 'number') return player.stardust;
+    const el = document.getElementById('hudStardust');
+    return el ? (parseInt(el.textContent.replace(/,/g, ''), 10) || 0) : 0;
+  }
+
+  function changeStardust(delta) {
+    if (typeof player !== 'undefined' && typeof player.stardust === 'number') {
+      player.stardust = Math.max(0, Math.round(player.stardust + delta));
+      const el = document.getElementById('hudStardust');
+      if (el) el.textContent = player.stardust.toLocaleString();
+    }
+    if (typeof updateHud === 'function') updateHud();
+  }
+
+  function grantEvoPoints(pts) {
+    if (typeof player !== 'undefined') {
+      if (typeof player.evoPoints === 'number') player.evoPoints += pts;
+      else if (typeof player.evolutionPoints === 'number') player.evolutionPoints += pts;
+    }
+    if (typeof updateHud === 'function') updateHud();
+  }
+
+  function grantRandomWeapon(rarityKey) {
+    if (typeof createWeaponItem === 'function' && typeof WEAPON_ARCHETYPES !== 'undefined' && typeof player !== 'undefined') {
+      const arch = WEAPON_ARCHETYPES[Math.floor(Math.random() * WEAPON_ARCHETYPES.length)];
+      const item = createWeaponItem(arch.id, rarityKey);
+      if (Array.isArray(player.weapons)) player.weapons.push(item);
+      else if (Array.isArray(player.inventory)) player.inventory.push(item);
+      const badge = document.getElementById('newWeaponBadge');
+      if (badge) badge.classList.remove('hidden');
+      return `${RARITY[rarityKey].name}・${arch.name}`;
+    }
+    changeStardust(rarityKey === 'legendary' ? 600 : 300);
+    return rarityKey === 'legendary' ? '600 星塵' : '300 星塵';
+  }
+
+  // --------------------------------------------------------------------------
+  // 建立抽獎彈窗 UI
+  // --------------------------------------------------------------------------
+  const modalHtml = `
+    <div id="gachaModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 pointer-events-auto">
+      <div class="glass-panel rounded-2xl max-w-3xl w-full max-h-[90vh] overflow-y-auto p-4 sm:p-6 border border-amber-400/50 shadow-2xl text-slate-100">
+        <div class="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
+          <div>
+            <h2 class="text-lg sm:text-xl font-black text-amber-300 tracking-wide">🎰 星際祈願・寵物與座騎召喚</h2>
+            <p class="text-xs text-slate-300 mt-0.5">召喚星際寵物伴飛自動攻擊、解鎖宇宙座騎顯現於飛船周圍！</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <div class="px-3 py-1.5 rounded-xl bg-slate-900/90 border border-yellow-400/40 text-xs font-bold text-yellow-300">
+              ✦ 星塵: <span id="gachaStardustVal">0</span>
+            </div>
+            <button id="btnCloseGacha" class="glass-btn rounded-xl px-3 py-1.5 text-xs font-bold text-slate-200 cursor-pointer">✕ 關閉</button>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mb-4">
+          <button id="btnPullOne" class="rounded-xl p-3.5 bg-gradient-to-r from-sky-600/80 to-indigo-600/80 hover:from-sky-500 hover:to-indigo-500 border border-sky-300/50 flex items-center justify-between cursor-pointer transition">
+            <div class="text-left">
+              <div class="text-sm font-black text-white">✨ 星際單抽 (1x Draw)</div>
+              <div class="text-[11px] text-sky-100">隨機獲得寵物、座騎、武器或進化資源</div>
+            </div>
+            <div class="px-2.5 py-1 rounded-lg bg-slate-950/70 text-yellow-300 font-black text-xs">✦ 150</div>
+          </button>
+          <button id="btnPullTen" class="rounded-xl p-3.5 bg-gradient-to-r from-amber-500/85 to-rose-600/85 hover:from-amber-400 hover:to-rose-500 border border-amber-200/70 flex items-center justify-between cursor-pointer transition shadow-lg">
+            <div class="text-left">
+              <div class="text-sm font-black text-white">🌟 奇蹟十連抽 (10x Draw)</div>
+              <div class="text-[11px] text-amber-100">9折優惠！必出「稀有」以上寵物/座騎/武器</div>
+            </div>
+            <div class="px-2.5 py-1 rounded-lg bg-slate-950/70 text-yellow-300 font-black text-xs">✦ 1350</div>
+          </button>
+        </div>
+
+        <div id="gachaResultBox" class="hidden mb-4 p-3 rounded-xl bg-slate-900/90 border border-amber-400/50">
+          <div class="text-xs font-bold text-amber-300 mb-2">🎁 祈願獲得獎勵：</div>
+          <div id="gachaResultGrid" class="grid grid-cols-2 sm:grid-cols-5 gap-2"></div>
+        </div>
+
+        <div class="space-y-4">
+          <div>
+            <h3 class="text-xs font-black text-cyan-300 uppercase tracking-wider mb-2">🐾 伴飛寵物圖鑑（飛船左側伴飛＋自動攻擊）</h3>
+            <div id="gachaPetList" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+          </div>
+          <div>
+            <h3 class="text-xs font-black text-fuchsia-300 uppercase tracking-wider mb-2">🛸 宇宙座騎圖鑑（飛船下方顯現＋屬性加成）</h3>
+            <div id="gachaMountList" class="grid grid-cols-1 sm:grid-cols-3 gap-2.5"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('beforeend', modalHtml);
+
+  function rollSinglePrize(guaranteeRare = false) {
+    const r = Math.random();
+    if (r < 0.24 || (guaranteeRare && r < 0.42)) {
+      const pet = PET_POOL[Math.floor(Math.random() * PET_POOL.length)];
+      const isNew = !gachaState.ownedPets.includes(pet.id);
+      if (isNew) {
+        gachaState.ownedPets.push(pet.id);
+        if (!gachaState.equippedPet) gachaState.equippedPet = pet.id;
+      } else {
+        changeStardust(120);
+      }
+      return { type: 'pet', rarity: pet.rarity, title: `🐾 ${pet.name}`, sub: isNew ? '新寵物解鎖！' : '重複轉化 +120 星塵' };
+    }
+    if (r < 0.44 || (guaranteeRare && r < 0.72)) {
+      const mnt = MOUNT_POOL[Math.floor(Math.random() * MOUNT_POOL.length)];
+      const isNew = !gachaState.ownedMounts.includes(mnt.id);
+      if (isNew) {
+        gachaState.ownedMounts.push(mnt.id);
+        if (!gachaState.equippedMount) gachaState.equippedMount = mnt.id;
+      } else {
+        changeStardust(140);
+      }
+      return { type: 'mount', rarity: mnt.rarity, title: `🛸 ${mnt.name}`, sub: isNew ? '新座騎解鎖！' : '重複轉化 +140 星塵' };
+    }
+    if (r < 0.62 || guaranteeRare) {
+      const wRarity = Math.random() < 0.35 ? 'legendary' : 'epic';
+      const wName = grantRandomWeapon(wRarity);
+      return { type: 'weapon', rarity: wRarity, title: `⚔️ ${wName}`, sub: '已存入軍械庫' };
+    }
+    if (r < 0.80) {
+      grantEvoPoints(3);
+      return { type: 'evo', rarity: 'epic', title: '🧬 基因進化點 +3', sub: '可用於進化樹加點' };
+    }
+    const dustAmt = Math.random() < 0.35 ? 350 : 200;
+    changeStardust(dustAmt);
+    return { type: 'dust', rarity: 'common', title: `✦ 星塵 +${dustAmt}`, sub: '星際能量補給' };
+  }
+
+  function renderGachaModal() {
+    const dustEl = document.getElementById('gachaStardustVal');
+    if (dustEl) dustEl.textContent = getStardust().toLocaleString();
+
+    const rarityBadge = {
+      common: 'text-slate-300 border-slate-500/50',
+      rare: 'text-sky-300 border-sky-400/60',
+      epic: 'text-purple-300 border-purple-400/60',
+      legendary: 'text-amber-300 border-amber-400/80'
+    };
+
+    const petList = document.getElementById('gachaPetList');
+    if (petList) {
+      petList.innerHTML = PET_POOL.map(pet => {
+        const owned = gachaState.ownedPets.includes(pet.id);
+        const equipped = gachaState.equippedPet === pet.id;
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border ${equipped ? 'border-amber-400 shadow-md' : rarityBadge[pet.rarity]} flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black" style="color:${pet.color}">🐾 ${pet.name}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800">${RARITY[pet.rarity].name}</span>
+              </div>
+              <div class="text-[11px] text-slate-300 mt-1">${pet.bonusText}</div>
+            </div>
+            <button data-equip-pet="${pet.id}" ${!owned ? 'disabled' : ''} class="mt-2 w-full py-1 rounded-lg text-[11px] font-bold cursor-pointer ${equipped ? 'bg-amber-500 text-slate-950' : owned ? 'bg-sky-600/80 text-white hover:bg-sky-500' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+              ${equipped ? '✓ 已裝備 (點擊卸下)' : owned ? '出戰伴飛' : '未獲得'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    const mountList = document.getElementById('gachaMountList');
+    if (mountList) {
+      mountList.innerHTML = MOUNT_POOL.map(mnt => {
+        const owned = gachaState.ownedMounts.includes(mnt.id);
+        const equipped = gachaState.equippedMount === mnt.id;
+        return `
+          <div class="p-2.5 rounded-xl bg-slate-900/80 border ${equipped ? 'border-amber-400 shadow-md' : rarityBadge[mnt.rarity]} flex flex-col justify-between">
+            <div>
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-black" style="color:${mnt.color}">🛸 ${mnt.name}</span>
+                <span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800">${RARITY[mnt.rarity].name}</span>
+              </div>
+              <div class="text-[11px] text-slate-300 mt-1">${mnt.bonusText}</div>
+            </div>
+            <button data-equip-mount="${mnt.id}" ${!owned ? 'disabled' : ''} class="mt-2 w-full py-1 rounded-lg text-[11px] font-bold cursor-pointer ${equipped ? 'bg-amber-500 text-slate-950' : owned ? 'bg-fuchsia-600/80 text-white hover:bg-fuchsia-500' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+              ${equipped ? '✓ 已裝備 (點擊卸下)' : owned ? '乘騎出戰' : '未獲得'}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    applyDomTranslation(document.getElementById('gachaModal'));
+  }
+
+  function performDraw(count) {
+    const cost = count === 10 ? 1350 : 150;
+    if (getStardust() < cost) {
+      if (typeof showBanner === 'function') showBanner('INSUFFICIENT STARDUST', '星塵不足！', `需要 ${cost} 星塵才能進行祈願召喚`);
+      return;
+    }
+    changeStardust(-cost);
+    if (typeof sound !== 'undefined') {
+      sound.init();
+      sound.playEvolution();
+    }
+    const results = [];
+    for (let i = 0; i < count; i++) {
+      results.push(rollSinglePrize(count === 10 && i === count - 1));
+    }
+    saveGachaState();
+    const box = document.getElementById('gachaResultBox');
+    const grid = document.getElementById('gachaResultGrid');
+    if (box && grid) {
+      box.classList.remove('hidden');
+      const borderMap = { common: 'border-slate-500', rare: 'border-sky-400', epic: 'border-purple-400', legendary: 'border-amber-400' };
+      grid.innerHTML = results.map(res => `
+        <div class="p-2 rounded-lg bg-slate-950/90 border ${borderMap[res.rarity]} text-center">
+          <div class="text-xs font-black text-white">${res.title}</div>
+          <div class="text-[10px] text-slate-300 mt-0.5">${res.sub}</div>
+        </div>
+      `).join('');
+    }
+    renderGachaModal();
+  }
+
+  // --------------------------------------------------------------------------
+  // 寵物自動攻擊 & 飛船旁視覺繪製
+  // --------------------------------------------------------------------------
+  let petShootTimer = 0.5;
+  let lastAppliedMountId = null;
+
+  window.updateCompanionAndMount = function(dt) {
+    if (typeof player === 'undefined' || typeof currentState === 'undefined' || currentState !== GAME_STATE.PLAYING) return;
+
+    const eqMount = MOUNT_POOL.find(m => m.id === gachaState.equippedMount) || null;
+    if ((eqMount ? eqMount.id : null) !== lastAppliedMountId) {
+      if (lastAppliedMountId) {
+        const oldM = MOUNT_POOL.find(m => m.id === lastAppliedMountId);
+        if (oldM && player.maxShield) player.maxShield = Math.max(40, Math.round(player.maxShield / (1 + oldM.shieldBonus)));
+      }
+      if (eqMount && player.maxShield) {
+        player.maxShield = Math.round(player.maxShield * (1 + eqMount.shieldBonus));
+        player.shield = Math.min(player.maxShield, player.shield + 40);
+      }
+      lastAppliedMountId = eqMount ? eqMount.id : null;
+    }
+
+    const eqPet = PET_POOL.find(p => p.id === gachaState.equippedPet) || null;
+    if (!eqPet || typeof enemies === 'undefined' || enemies.length === 0) return;
+
+    petShootTimer -= dt;
+    if (petShootTimer <= 0) {
+      petShootTimer = eqPet.cd;
+      const petX = player.x - 36;
+      const petY = player.y + 4;
+      let target = null;
+      let bestDist = 680;
+      for (const e of enemies) {
+        if (e.dead) continue;
+        const d = Math.hypot(e.x - petX, e.y - petY);
+        if (d < bestDist) { bestDist = d; target = e; }
+      }
+      if (target && typeof bullets !== 'undefined') {
+        const basePower = 18 + (player.upgrades ? player.upgrades.power * 7 : 0) + (player.stage || 1) * 6;
+        const dmg = Math.round(basePower * eqPet.dmgMult * (1 + (eqMount ? eqMount.dmgBonus : 0)));
+        const ang = Math.atan2(target.y - petY, target.x - petX);
+        const shots = eqPet.id === 'pet_dragon' ? [-0.14, 0, 0.14] : (eqPet.id === 'pet_void' ? [-0.08, 0.08] : [0]);
+        for (const off of shots) {
+          bullets.push({
+            x: petX,
+            y: petY - 6,
+            vx: Math.cos(ang + off) * 640,
+            vy: Math.sin(ang + off) * 640,
+            dmg: dmg,
+            radius: 4.5,
+            color: eqPet.color,
+            core: eqPet.core,
+            type: 'laser'
+          });
+        }
+      }
+    }
+  };
+
+  window.drawPlayerMount = function(ctx, pl, t) {
+    const mnt = MOUNT_POOL.find(m => m.id === gachaState.equippedMount);
+    if (!mnt) return;
+    ctx.save();
+    ctx.shadowColor = mnt.color;
+    ctx.shadowBlur = 16;
+    const flap = Math.sin(t * 7) * 5;
+
+    if (mnt.style === 'ring' || mnt.style === 'throne') {
+      ctx.strokeStyle = mnt.color;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 8, 34 + Math.sin(t * 4) * 2, 12, 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (mnt.style === 'wings' || mnt.style === 'chariot' || mnt.style === 'throne') {
+      ctx.fillStyle = mnt.color + '55';
+      ctx.strokeStyle = mnt.wingColor;
+      ctx.lineWidth = 1.8;
+      for (const dir of [-1, 1]) {
+        ctx.beginPath();
+        ctx.moveTo(dir * 10, 0);
+        ctx.quadraticCurveTo(dir * 42, -16 + flap, dir * 52, 8 + flap);
+        ctx.quadraticCurveTo(dir * 30, 14, dir * 12, 12);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+    if (mnt.style === 'lotus') {
+      ctx.strokeStyle = mnt.wingColor;
+      ctx.lineWidth = 2;
+      for (let i = 0; i < 6; i++) {
+        const a = t * 1.4 + (i * Math.PI) / 3;
+        ctx.beginPath();
+        ctx.ellipse(Math.cos(a) * 24, 6 + Math.sin(a) * 10, 10, 4, a, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  };
+
+  window.drawPlayerPet = function(ctx, pl, t) {
+    const pet = PET_POOL.find(p => p.id === gachaState.equippedPet);
+    if (!pet) return;
+    const px = -36;
+    const py = 4 + Math.sin(t * 5.5) * 5;
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.shadowColor = pet.color;
+    ctx.shadowBlur = 14;
+
+    // 寵物小翅膀 / 光環
+    const wingY = Math.sin(t * 14) * 4;
+    ctx.fillStyle = pet.color + '88';
+    ctx.beginPath();
+    ctx.moveTo(-4, 0);
+    ctx.lineTo(-14, -8 + wingY);
+    ctx.lineTo(-10, 4);
+    ctx.moveTo(4, 0);
+    ctx.lineTo(14, -8 + wingY);
+    ctx.lineTo(10, 4);
+    ctx.fill();
+
+    // 寵物主體
+    ctx.fillStyle = pet.color;
+    ctx.beginPath();
+    ctx.arc(0, 0, 8.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = pet.core;
+    ctx.beginPath();
+    ctx.arc(0, -1, 4.5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 可愛眼睛
+    ctx.fillStyle = '#0f172a';
+    ctx.beginPath();
+    ctx.arc(-2.5, -1, 1.3, 0, Math.PI * 2);
+    ctx.arc(2.5, -1, 1.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  // --------------------------------------------------------------------------
+  // 綁定按鈕事件與初始化語言
+  // --------------------------------------------------------------------------
+  const btnLang = document.getElementById('btnLangSwitch');
+  if (btnLang) {
+    btnLang.textContent = LANG_BTN_LABEL[currentLang];
+    btnLang.addEventListener('click', () => {
+      const nextIdx = (LANG_ORDER.indexOf(currentLang) + 1) % LANG_ORDER.length;
+      currentLang = LANG_ORDER[nextIdx];
+      localStorage.setItem('star_evo_lang', currentLang);
+      btnLang.textContent = LANG_BTN_LABEL[currentLang];
+      applyDomTranslation(document.body);
+      renderGachaModal();
+    });
+  }
+
+  let pausedBeforeGacha = false;
+  const gachaModal = document.getElementById('gachaModal');
+  const btnOpenGacha = document.getElementById('btnOpenGacha');
+  if (btnOpenGacha && gachaModal) {
+    btnOpenGacha.addEventListener('click', () => {
+      if (typeof sound !== 'undefined') sound.init();
+      pausedBeforeGacha = (typeof currentState !== 'undefined' && currentState === GAME_STATE.PLAYING);
+      if (pausedBeforeGacha && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PAUSED;
+      gachaModal.classList.remove('hidden');
+      renderGachaModal();
+    });
+  }
+
+  const btnCloseGacha = document.getElementById('btnCloseGacha');
+  if (btnCloseGacha && gachaModal) {
+    btnCloseGacha.addEventListener('click', () => {
+      gachaModal.classList.add('hidden');
+      if (pausedBeforeGacha && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PLAYING;
+    });
+  }
+
+  document.getElementById('btnPullOne')?.addEventListener('click', () => performDraw(1));
+  document.getElementById('btnPullTen')?.addEventListener('click', () => performDraw(10));
+
+  gachaModal?.addEventListener('click', (e) => {
+    const petId = e.target.getAttribute('data-equip-pet');
+    if (petId && gachaState.ownedPets.includes(petId)) {
+      gachaState.equippedPet = (gachaState.equippedPet === petId) ? null : petId;
+      saveGachaState();
+      renderGachaModal();
+    }
+    const mntId = e.target.getAttribute('data-equip-mount');
+    if (mntId && gachaState.ownedMounts.includes(mntId)) {
+      gachaState.equippedMount = (gachaState.equippedMount === mntId) ? null : mntId;
+      saveGachaState();
+      renderGachaModal();
+    }
+  });
+
+  const observer = new MutationObserver(() => applyDomTranslation(document.body));
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
+  setTimeout(() => applyDomTranslation(document.body), 120);
+})();
 
   window.onload = () => {
     requestAnimationFrame(gameLoop);
