@@ -1657,7 +1657,7 @@
 
       const roll = Math.random();
       const stageBoost = 1 + (sectorState.currentStageInSector - 1) * 0.12;
-      const scale = sec.enemyScale * stageBoost * Math.pow(1.36, sectorState.currentSectorId) * (1 + (sectorState.currentStageInSector - 1) * 0.15);
+          const scale = sec.enemyScale * stageBoost * 3.8 * Math.pow(1.68, sectorState.currentSectorId) * (1 + (sectorState.currentStageInSector - 1) * 0.25);
 
       const rx = 38 + Math.random() * (width - 76);
 
