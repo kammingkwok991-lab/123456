@@ -3806,12 +3806,252 @@
 })();
 
   // ============================================================================
-// 23. Supabase Email 登入 / 註冊 & 雲端全進度存檔系統（含關卡與等級完整備份）
 // ============================================================================
-(function initSupabaseAuthSystem() {
+// 23 & 24. 全進度自動存檔防重置引擎 + 後期防卡頓優化 + Supabase 雲端同步系統
+// ============================================================================
+(function initFullSaveAntiLagAndAuthSystem() {
   const SUPABASE_URL = 'https://mmbfrquzxahnldibylqn.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_l-3PKINOj2g_VWetAyyvsw_2S_rY200';
+  const LOCAL_FULL_SAVE_KEY = 'star_evo_full_state_v2';
 
+  // --------------------------------------------------------------------------
+  // 一、後期防卡頓效能引擎（自動優化 iPad Safari 畫布陰影與粒子/子彈數量上限）
+  // --------------------------------------------------------------------------
+  if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.__lagPatched) {
+    CanvasRenderingContext2D.prototype.__lagPatched = true;
+    const origShadowDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur');
+    if (origShadowDesc && origShadowDesc.set) {
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'shadowBlur', {
+        get: origShadowDesc.get,
+        set: function(val) {
+          const heavyCombat = (typeof enemies !== 'undefined' && Array.isArray(enemies) && enemies.length > 10) ||
+                              (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 30) ||
+                              (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 20);
+          origShadowDesc.set.call(this, heavyCombat ? 0 : Math.min(val, 6));
+        }
+      });
+    }
+  }
+
+  function pruneHeavyEntities() {
+    try {
+      if (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 65) {
+        particles.splice(0, particles.length - 65);
+      }
+      if (typeof floatingTexts !== 'undefined' && Array.isArray(floatingTexts) && floatingTexts.length > 18) {
+        floatingTexts.splice(0, floatingTexts.length - 18);
+      }
+      if (typeof damageTexts !== 'undefined' && Array.isArray(damageTexts) && damageTexts.length > 18) {
+        damageTexts.splice(0, damageTexts.length - 18);
+      }
+      if (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 150) {
+        bullets.splice(0, bullets.length - 150);
+      }
+      if (typeof enemyBullets !== 'undefined' && Array.isArray(enemyBullets) && enemyBullets.length > 110) {
+        enemyBullets.splice(0, enemyBullets.length - 110);
+      }
+      if (typeof drops !== 'undefined' && Array.isArray(drops) && drops.length > 45) {
+        const excess = drops.splice(0, drops.length - 45);
+        if (typeof player !== 'undefined') {
+          excess.forEach(d => {
+            if (typeof player.stardust === 'number') player.stardust += (d.value || d.amount || 5);
+            if (typeof player.exp === 'number') player.exp += 2;
+          });
+        }
+      }
+    } catch (e) {}
+  }
+  setInterval(pruneHeavyEntities, 150);
+
+  // --------------------------------------------------------------------------
+  // 二、全等級、全升級、全資源深度存檔與「開始遠征」防歸零保護系統
+  // --------------------------------------------------------------------------
+  const TRANSIENT_KEYS = new Set([
+    'x', 'y', 'vx', 'vy', 'ax', 'ay', 'width', 'height', 'radius',
+    'angle', 'rotation', 'hitFlash', 'invulnTimer', 'shootTimer',
+    'dashTimer', 'trail', 'particles', 'ctx', 'canvas'
+  ]);
+
+  function sanitizeForSave(obj, depth = 0) {
+    if (obj === null || obj === undefined || depth > 4) return null;
+    if (typeof obj === 'number' || typeof obj === 'boolean' || typeof obj === 'string') return obj;
+    if (typeof obj === 'function') return undefined;
+    if (Array.isArray(obj)) {
+      return obj.map(item => sanitizeForSave(item, depth + 1)).filter(v => v !== undefined);
+    }
+    if (typeof obj === 'object') {
+      const clean = {};
+      for (const key of Object.keys(obj)) {
+        if (TRANSIENT_KEYS.has(key)) continue;
+        const val = sanitizeForSave(obj[key], depth + 1);
+        if (val !== undefined) clean[key] = val;
+      }
+      return clean;
+    }
+    return undefined;
+  }
+
+  function applyDeepObject(target, saved) {
+    if (!target || !saved || typeof target !== 'object' || typeof saved !== 'object') return;
+    for (const key of Object.keys(saved)) {
+      if (TRANSIENT_KEYS.has(key)) continue;
+      const val = saved[key];
+      if (val === null || val === undefined) continue;
+      if (Array.isArray(val)) {
+        target[key] = [...val];
+      } else if (typeof val === 'object' && target[key] && typeof target[key] === 'object' && !Array.isArray(target[key])) {
+        applyDeepObject(target[key], val);
+      } else {
+        target[key] = val;
+      }
+    }
+  }
+
+  function calcProgressScore(snap) {
+    if (!snap || !snap.playerData) return 0;
+    const p = snap.playerData;
+    let score = (Number(p.level) || 1) - 1;
+    score += ((Number(p.stage) || 1) - 1) * 5;
+    if (p.upgrades && typeof p.upgrades === 'object') {
+      if (Array.isArray(p.upgrades)) {
+        p.upgrades.forEach(u => { score += (Number(u?.level || u?.count || u) || 0); });
+      } else {
+        Object.values(p.upgrades).forEach(v => {
+          if (typeof v === 'number') score += v;
+          else if (v && typeof v.level === 'number') score += v.level;
+        });
+      }
+    }
+    if (p.skills && typeof p.skills === 'object') {
+      Object.values(p.skills).forEach(v => {
+        if (typeof v === 'number') score += v;
+        else if (v && typeof v.level === 'number') score += v.level;
+      });
+    }
+    return score;
+  }
+
+  let latestSavedSnapshot = null;
+  try {
+    const rawLocal = localStorage.getItem(LOCAL_FULL_SAVE_KEY);
+    if (rawLocal) latestSavedSnapshot = JSON.parse(rawLocal);
+  } catch (e) {}
+
+  function collectGameSaveData() {
+    try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
+    try { if (typeof saveProgress === 'function') saveProgress(); } catch (e) {}
+    try { if (typeof saveGachaState === 'function') saveGachaState(); } catch (e) {}
+
+    const localStorageDump = {};
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (k && !k.startsWith('sb-') && k !== LOCAL_FULL_SAVE_KEY) {
+          localStorageDump[k] = localStorage.getItem(k);
+        }
+      }
+    } catch (e) {}
+
+    let gachaRaw = null;
+    try { gachaRaw = JSON.parse(localStorage.getItem('star_evo_gacha_save_v1')); } catch (e) {}
+
+    const globals = {};
+    try { if (typeof wave !== 'undefined') globals.wave = wave; } catch (e) {}
+    try { if (typeof currentWave !== 'undefined') globals.currentWave = currentWave; } catch (e) {}
+    try { if (typeof maxWave !== 'undefined') globals.maxWave = maxWave; } catch (e) {}
+    try { if (typeof score !== 'undefined') globals.score = score; } catch (e) {}
+    try { if (typeof highScore !== 'undefined') globals.highScore = highScore; } catch (e) {}
+    try { if (typeof permanentUpgrades !== 'undefined') globals.permanentUpgrades = sanitizeForSave(permanentUpgrades); } catch (e) {}
+    try { if (typeof unlockedShips !== 'undefined') globals.unlockedShips = sanitizeForSave(unlockedShips); } catch (e) {}
+
+    return {
+      version: 2,
+      savedAt: new Date().toLocaleString(),
+      playerData: typeof player !== 'undefined' ? sanitizeForSave(player) : null,
+      sectorData: typeof sectorState !== 'undefined' ? sanitizeForSave(sectorState) : null,
+      gachaData: typeof gachaState !== 'undefined' ? sanitizeForSave(gachaState) : gachaRaw,
+      globals,
+      localStorageDump
+    };
+  }
+
+  function applyGameSaveData(save) {
+    if (!save) return false;
+
+    if (save.localStorageDump && typeof save.localStorageDump === 'object') {
+      try {
+        Object.keys(save.localStorageDump).forEach(k => {
+          if (!k.startsWith('sb-') && save.localStorageDump[k] !== null) {
+            localStorage.setItem(k, save.localStorageDump[k]);
+          }
+        });
+      } catch (e) {}
+    }
+
+    if (save.gachaData) {
+      try { localStorage.setItem('star_evo_gacha_save_v1', JSON.stringify(save.gachaData)); } catch (e) {}
+      if (typeof gachaState !== 'undefined') applyDeepObject(gachaState, save.gachaData);
+    }
+
+    try { if (typeof loadGame === 'function') loadGame(); } catch (e) {}
+    try { if (typeof loadProgress === 'function') loadProgress(); } catch (e) {}
+
+    if (save.playerData && typeof player !== 'undefined') {
+      applyDeepObject(player, save.playerData);
+      if (typeof player.maxHp === 'number') player.hp = player.maxHp;
+      if (typeof player.maxShield === 'number') player.shield = player.maxShield;
+    }
+
+    if (save.sectorData && typeof sectorState !== 'undefined') {
+      applyDeepObject(sectorState, save.sectorData);
+    }
+
+    if (save.globals) {
+      try { if (typeof save.globals.wave === 'number' && typeof wave !== 'undefined') wave = save.globals.wave; } catch (e) {}
+      try { if (typeof save.globals.currentWave === 'number' && typeof currentWave !== 'undefined') currentWave = save.globals.currentWave; } catch (e) {}
+      try { if (typeof save.globals.maxWave === 'number' && typeof maxWave !== 'undefined') maxWave = save.globals.maxWave; } catch (e) {}
+      try { if (typeof save.globals.highScore === 'number' && typeof highScore !== 'undefined') highScore = save.globals.highScore; } catch (e) {}
+      try { if (save.globals.permanentUpgrades && typeof permanentUpgrades !== 'undefined') applyDeepObject(permanentUpgrades, save.globals.permanentUpgrades); } catch (e) {}
+      try { if (save.globals.unlockedShips && typeof unlockedShips !== 'undefined') applyDeepObject(unlockedShips, save.globals.unlockedShips); } catch (e) {}
+    }
+
+    latestSavedSnapshot = save;
+    try { localStorage.setItem(LOCAL_FULL_SAVE_KEY, JSON.stringify(save)); } catch (e) {}
+    try { if (typeof updateHud === 'function') updateHud(); } catch (e) {}
+    return true;
+  }
+
+  // 本機自動存檔 + 偵測「開始遠征」若把等級/升級歸零則自動還原
+  function autoSaveAndGuardReset() {
+    if (typeof player === 'undefined') return;
+    const currentSnap = collectGameSaveData();
+    const curScore = calcProgressScore(currentSnap);
+    const savedScore = calcProgressScore(latestSavedSnapshot);
+
+    // 若原本已有等級或升級紀錄，但按下開始遊戲後被重置回初始狀態，立即自動還原！
+    if (savedScore > 0 && curScore === 0 && latestSavedSnapshot) {
+      applyGameSaveData(latestSavedSnapshot);
+      return;
+    }
+
+    if (curScore >= savedScore || !latestSavedSnapshot) {
+      latestSavedSnapshot = currentSnap;
+      try { localStorage.setItem(LOCAL_FULL_SAVE_KEY, JSON.stringify(currentSnap)); } catch (e) {}
+    }
+  }
+
+  // 啟動時立即讀取本機完整存檔（確保未登入重新整理也完整保留等級與升級）
+  setTimeout(() => {
+    if (latestSavedSnapshot) applyGameSaveData(latestSavedSnapshot);
+  }, 80);
+
+  // 每 1.5 秒自動檢查並同步本機全進度；每次點擊升級按鈕後也立即存檔
+  setInterval(autoSaveAndGuardReset, 1500);
+  document.addEventListener('click', () => setTimeout(autoSaveAndGuardReset, 180));
+
+  // --------------------------------------------------------------------------
+  // 三、Supabase 雲端帳號登入與全進度同步系統
+  // --------------------------------------------------------------------------
   let sbClient = null;
   let currentUser = null;
 
@@ -3869,7 +4109,7 @@
               ✨ 註冊新帳號
             </button>
           </div>
-          <p class="text-[11px] text-slate-400 text-center pt-1">登入後自動還原所有關卡、等級、飛船進化與寵物座騎</p>
+          <p class="text-[11px] text-slate-400 text-center pt-1">完整同步等級、所有屬性升級、關卡星域、飛船與寵物</p>
         </div>
 
         <div id="authLoggedInView" class="hidden space-y-3">
@@ -3923,88 +4163,8 @@
     }
   }
 
-  // 完整打包本機所有存檔（包含關卡波數、等級、星域解鎖、升級項目與寵物抽獎）
-  function collectGameSaveData() {
-    try { if (typeof saveGame === 'function') saveGame(); } catch (e) {}
-    try { if (typeof saveProgress === 'function') saveProgress(); } catch (e) {}
-
-    const localStorageDump = {};
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && !k.startsWith('sb-')) {
-          localStorageDump[k] = localStorage.getItem(k);
-        }
-      }
-    } catch (e) {}
-
-    let gachaRaw = null;
-    try { gachaRaw = JSON.parse(localStorage.getItem('star_evo_gacha_save_v1')); } catch (e) {}
-
-    return {
-      savedAt: new Date().toLocaleString(),
-      localStorageDump,
-      stardust: typeof player !== 'undefined' ? (player.stardust || 0) : 0,
-      stage: typeof player !== 'undefined' ? (player.stage || 1) : 1,
-      level: typeof player !== 'undefined' ? (player.level || 1) : 1,
-      exp: typeof player !== 'undefined' ? (player.exp || 0) : 0,
-      maxExp: typeof player !== 'undefined' ? (player.maxExp || 100) : 100,
-      upgrades: typeof player !== 'undefined' && player.upgrades ? { ...player.upgrades } : null,
-      sectorId: typeof sectorState !== 'undefined' ? sectorState.currentSectorId : 0,
-      stageInSector: typeof sectorState !== 'undefined' ? sectorState.currentStageInSector : 1,
-      unlockedSectors: typeof sectorState !== 'undefined' && sectorState.unlockedSectors ? [...sectorState.unlockedSectors] : null,
-      waveVal: typeof wave !== 'undefined' ? wave : (typeof currentWave !== 'undefined' ? currentWave : null),
-      maxWaveVal: typeof maxWave !== 'undefined' ? maxWave : null,
-      gacha: gachaRaw
-    };
-  }
-
-  // 完整還原雲端關卡、等級與所有本機進度
-  function applyGameSaveData(save) {
-    if (!save) return false;
-
-    if (save.localStorageDump && typeof save.localStorageDump === 'object') {
-      try {
-        Object.keys(save.localStorageDump).forEach((k) => {
-          if (!k.startsWith('sb-') && save.localStorageDump[k] !== null) {
-            localStorage.setItem(k, save.localStorageDump[k]);
-          }
-        });
-      } catch (e) {}
-    }
-
-    if (typeof player !== 'undefined') {
-      if (typeof save.stardust === 'number') player.stardust = save.stardust;
-      if (typeof save.stage === 'number') player.stage = save.stage;
-      if (typeof save.level === 'number') player.level = save.level;
-      if (typeof save.exp === 'number') player.exp = save.exp;
-      if (typeof save.maxExp === 'number') player.maxExp = save.maxExp;
-      if (save.upgrades && player.upgrades) Object.assign(player.upgrades, save.upgrades);
-    }
-    if (typeof sectorState !== 'undefined') {
-      if (typeof save.sectorId === 'number') sectorState.currentSectorId = save.sectorId;
-      if (typeof save.stageInSector === 'number') sectorState.currentStageInSector = save.stageInSector;
-      if (Array.isArray(save.unlockedSectors)) sectorState.unlockedSectors = [...save.unlockedSectors];
-    }
-    if (typeof save.waveVal === 'number') {
-      if (typeof wave !== 'undefined') wave = save.waveVal;
-      if (typeof currentWave !== 'undefined') currentWave = save.waveVal;
-    }
-    if (typeof save.maxWaveVal === 'number' && typeof maxWave !== 'undefined') {
-      maxWave = save.maxWaveVal;
-    }
-    if (save.gacha) {
-      try { localStorage.setItem('star_evo_gacha_save_v1', JSON.stringify(save.gacha)); } catch (e) {}
-    }
-
-    try { if (typeof loadGame === 'function') loadGame(); } catch (e) {}
-    try { if (typeof loadProgress === 'function') loadProgress(); } catch (e) {}
-    try { if (typeof updateHud === 'function') updateHud(); } catch (e) {}
-    return true;
-  }
-
-  // 離開網頁或背景切換時自動靜默備份最新關卡與等級
   async function syncCloudSilently() {
+    autoSaveAndGuardReset();
     if (!sbClient || !currentUser) return;
     try {
       const saveObj = collectGameSaveData();
@@ -4026,11 +4186,7 @@
     pausedBeforeAuth = (typeof currentState !== 'undefined' && currentState === GAME_STATE.PLAYING);
     if (pausedBeforeAuth && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PAUSED;
     authModal?.classList.remove('hidden');
-    if (!sbClient) {
-      showAuthMsg('⚠️ 尚未設定 Supabase 金鑰：請在 index.html 填入 SUPABASE_URL 與 SUPABASE_ANON_KEY', true);
-    } else {
-      document.getElementById('authStatusMsg')?.classList.add('hidden');
-    }
+    document.getElementById('authStatusMsg')?.classList.add('hidden');
     refreshAuthUI();
   });
 
@@ -4045,7 +4201,7 @@
     const password = document.getElementById('authPasswordInput').value;
     if (!email || !password) return showAuthMsg('請輸入 Email 與密碼', true);
 
-    showAuthMsg('⏳ 正在登入並載入雲端關卡與等級...');
+    showAuthMsg('⏳ 正在登入並載入所有等級與升級紀錄...');
     const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
     if (error) return showAuthMsg(`登入失敗：${error.message}`, true);
 
@@ -4054,11 +4210,11 @@
     const cloudSave = currentUser?.user_metadata?.star_evo_save;
     if (cloudSave) {
       applyGameSaveData(cloudSave);
-      showAuthMsg(`✅ 登入成功！正在套用關卡與等級進度（${cloudSave.savedAt}）...`);
-      setTimeout(() => window.location.reload(), 900);
+      showAuthMsg(`✅ 登入成功！正在套用完整等級與升級（${cloudSave.savedAt}）...`);
+      setTimeout(() => window.location.reload(), 800);
     } else {
       await syncCloudSilently();
-      showAuthMsg('✅ 登入成功！已將目前關卡進度綁定至此帳號');
+      showAuthMsg('✅ 登入成功！已將目前等級與升級綁定至此帳號');
     }
   });
 
@@ -4079,7 +4235,7 @@
     if (data.session) {
       currentUser = data.user;
       refreshAuthUI();
-      showAuthMsg('🎉 註冊並登入成功！已完整備份目前關卡與等級');
+      showAuthMsg('🎉 註冊並登入成功！已完整備份所有等級與升級');
     } else {
       showAuthMsg('📧 註冊成功！請前往你的 Email 信箱點擊驗證連結後即可登入');
     }
@@ -4087,7 +4243,7 @@
 
   document.getElementById('btnCloudSave')?.addEventListener('click', async () => {
     if (!sbClient || !currentUser) return;
-    showAuthMsg('⏳ 正在上傳關卡、等級與飛船存檔...');
+    showAuthMsg('⏳ 正在上傳所有等級、升級與飛船寵物存檔...');
     const saveObj = collectGameSaveData();
     const { data, error } = await sbClient.auth.updateUser({
       data: { star_evo_save: saveObj }
@@ -4096,31 +4252,32 @@
     currentUser = data.user;
     const syncEl = document.getElementById('authLastSync');
     if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
-    showAuthMsg('✅ 所有關卡、等級與飛船進度已上傳雲端！');
+    showAuthMsg('✅ 等級、所有升級項目、關卡與飛船寵物已全部上傳雲端！');
   });
 
   document.getElementById('btnCloudLoad')?.addEventListener('click', async () => {
     if (!sbClient || !currentUser) return;
-    showAuthMsg('⏳ 正在讀取雲端關卡與等級...');
+    showAuthMsg('⏳ 正在讀取雲端完整存檔...');
     const { data, error } = await sbClient.auth.getUser();
     if (error) return showAuthMsg(`讀取失敗：${error.message}`, true);
     const saveObj = data?.user?.user_metadata?.star_evo_save;
     if (!saveObj) return showAuthMsg('雲端目前沒有存檔紀錄，請先點擊「立即上傳雲端」', true);
     applyGameSaveData(saveObj);
-    showAuthMsg(`✅ 讀取成功！正在重新載入套用關卡與等級（${saveObj.savedAt}）...`);
-    setTimeout(() => window.location.reload(), 900);
+    showAuthMsg(`✅ 讀取成功！正在重新載入套用所有等級與升級（${saveObj.savedAt}）...`);
+    setTimeout(() => window.location.reload(), 800);
   });
 
   document.getElementById('btnEmailLogout')?.addEventListener('click', async () => {
     if (!sbClient) return;
-    showAuthMsg('⏳ 正在自動備份最新進度並登出...');
+    showAuthMsg('⏳ 正在備份最新等級與升級並登出...');
     await syncCloudSilently();
     await sbClient.auth.signOut();
     currentUser = null;
     refreshAuthUI();
-    showAuthMsg('✅ 已備份最新關卡進度並安全登出');
+    showAuthMsg('✅ 已備份最新進度並安全登出');
   });
 })();
+
 
   window.onload = () => {
     requestAnimationFrame(gameLoop);
