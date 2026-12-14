@@ -3805,20 +3805,14 @@
   setTimeout(() => applyDomTranslation(document.body), 120);
 })();
 
-  window.onload = () => {
-    requestAnimationFrame(gameLoop);
-  };
-})();
-</script>
-</body>
-</html>
+  
 // ============================================================================
 // 23. Supabase Email 登入 / 註冊 & 雲端存檔系統
 // ============================================================================
 (function initSupabaseAuthSystem() {
   // ▼▼▼ 請將下方兩個引號內的文字，替換成你 Supabase 專案的 URL 與 anon public key ▼▼▼
-  const SUPABASE_URL = '你的_SUPABASE_URL';
-  const SUPABASE_ANON_KEY = '你的_SUPABASE_ANON_KEY';
+  const SUPABASE_URL = 'https://mmbfrquzxahnldibylqn.supabase.co';
+  const SUPABASE_ANON_KEY = 'sb_publishable_l-3PKINOj2g_VWetAyyvsw_2S_rY200';
   // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
 
   let sbClient = null;
