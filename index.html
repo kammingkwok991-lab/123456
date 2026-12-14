@@ -189,6 +189,10 @@
           <span class="hidden sm:inline">星際祈願</span>
         </button>
         <button id="btnLangSwitch" title="切換語言 / Language" class="glass-btn rounded-xl px-2.5 py-2 text-xs font-bold text-cyan-200 border border-cyan-400/40 cursor-pointer">🌐 繁中</button>
+        <button id="btnOpenAuth" title="帳號登入與雲端存檔" class="glass-btn rounded-xl px-2.5 sm:px-3 py-2 flex items-center gap-1.5 text-xs font-bold text-emerald-300 border border-emerald-400/50 cursor-pointer">
+          <span>👤</span>
+          <span id="authBtnLabel">登入</span>
+        </button>
 
         <button id="btnMute" title="音效開關" class="glass-btn rounded-xl p-2 text-base text-sky-200 cursor-pointer">🔊</button>
       </div>
@@ -3808,3 +3812,260 @@
 </script>
 </body>
 </html>
+// ============================================================================
+// 23. Supabase Email 登入 / 註冊 & 雲端存檔系統
+// ============================================================================
+(function initSupabaseAuthSystem() {
+  // ▼▼▼ 請將下方兩個引號內的文字，替換成你 Supabase 專案的 URL 與 anon public key ▼▼▼
+  const SUPABASE_URL = '你的_SUPABASE_URL';
+  const SUPABASE_ANON_KEY = '你的_SUPABASE_ANON_KEY';
+  // ▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲▲
+
+  let sbClient = null;
+  let currentUser = null;
+
+  function bootSupabase() {
+    if (SUPABASE_URL.startsWith('http') && window.supabase) {
+      sbClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+      sbClient.auth.getSession().then(({ data }) => {
+        currentUser = data?.session?.user || null;
+        refreshAuthUI();
+      });
+      sbClient.auth.onAuthStateChange((_event, session) => {
+        currentUser = session?.user || null;
+        refreshAuthUI();
+      });
+    }
+  }
+
+  if (window.supabase) {
+    bootSupabase();
+  } else {
+    const sdkScript = document.createElement('script');
+    sdkScript.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+    sdkScript.onload = bootSupabase;
+    document.head.appendChild(sdkScript);
+  }
+
+  // 建立登入 / 帳號管理彈窗
+  const authModalHtml = `
+    <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto">
+      <div class="glass-panel rounded-2xl max-w-md w-full p-5 sm:p-6 border border-emerald-400/50 shadow-2xl text-slate-100">
+        <div class="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
+          <h2 class="text-lg font-black text-emerald-300">👤 星際指揮官帳號系統</h2>
+          <button id="btnCloseAuth" class="glass-btn rounded-xl px-3 py-1 text-xs font-bold text-slate-200 cursor-pointer">✕ 關閉</button>
+        </div>
+
+        <div id="authStatusMsg" class="hidden mb-3 p-2.5 rounded-xl text-xs font-bold bg-slate-900 border border-slate-700"></div>
+
+        <!-- 未登入表單 -->
+        <div id="authLoggedOutView" class="space-y-3">
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">電子信箱 (Email)</label>
+            <input id="authEmailInput" type="email" placeholder="commander@galaxy.com" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div>
+            <label class="block text-xs text-slate-300 mb-1">密碼 (Password，至少 6 位數)</label>
+            <input id="authPasswordInput" type="password" placeholder="••••••" class="w-full px-3.5 py-2.5 rounded-xl bg-slate-900/90 border border-slate-600 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          </div>
+          <div class="grid grid-cols-2 gap-2.5 pt-2">
+            <button id="btnEmailLogin" class="py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm cursor-pointer transition">
+              🚀 Email 登入
+            </button>
+            <button id="btnEmailSignUp" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-sm cursor-pointer transition">
+              ✨ 註冊新帳號
+            </button>
+          </div>
+          <p class="text-[11px] text-slate-400 text-center pt-1">登入後可將星塵、關卡進度與寵物座騎備份至雲端</p>
+        </div>
+
+        <!-- 已登入面板 -->
+        <div id="authLoggedInView" class="hidden space-y-3">
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-emerald-500/40">
+            <div class="text-[11px] text-slate-400">目前登入指揮官帳號</div>
+            <div id="authUserEmail" class="text-sm font-black text-emerald-300 break-all mt-0.5">-</div>
+            <div id="authLastSync" class="text-[11px] text-slate-400 mt-1">雲端同步：尚未同步</div>
+          </div>
+
+          <div class="grid grid-cols-2 gap-2.5">
+            <button id="btnCloudSave" class="py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer transition">
+              ☁️ 上傳雲端存檔
+            </button>
+            <button id="btnCloudLoad" class="py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-black text-xs cursor-pointer transition">
+              📥 讀取雲端存檔
+            </button>
+          </div>
+
+          <button id="btnEmailLogout" class="w-full py-2 rounded-xl bg-rose-600/80 hover:bg-rose-500 text-white font-bold text-xs cursor-pointer transition mt-2">
+            登出帳號
+          </button>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('beforeend', authModalHtml);
+
+  function showAuthMsg(text, isError = false) {
+    const box = document.getElementById('authStatusMsg');
+    if (!box) return;
+    box.textContent = text;
+    box.className = `mb-3 p-2.5 rounded-xl text-xs font-bold border ${isError ? 'bg-rose-950/80 border-rose-500/60 text-rose-200' : 'bg-emerald-950/80 border-emerald-500/60 text-emerald-200'}`;
+    box.classList.remove('hidden');
+  }
+
+  function refreshAuthUI() {
+    const labelEl = document.getElementById('authBtnLabel');
+    const outView = document.getElementById('authLoggedOutView');
+    const inView = document.getElementById('authLoggedInView');
+    const emailText = document.getElementById('authUserEmail');
+
+    if (currentUser && currentUser.email) {
+      if (labelEl) labelEl.textContent = currentUser.email.split('@')[0];
+      if (outView) outView.classList.add('hidden');
+      if (inView) inView.classList.remove('hidden');
+      if (emailText) emailText.textContent = currentUser.email;
+    } else {
+      if (labelEl) labelEl.textContent = '登入';
+      if (outView) outView.classList.remove('hidden');
+      if (inView) inView.classList.add('hidden');
+    }
+  }
+
+  function collectGameSaveData() {
+    let gachaRaw = null;
+    try { gachaRaw = JSON.parse(localStorage.getItem('star_evo_gacha_save_v1')); } catch (e) {}
+    return {
+      savedAt: new Date().toLocaleString(),
+      stardust: typeof player !== 'undefined' ? (player.stardust || 0) : 0,
+      stage: typeof player !== 'undefined' ? (player.stage || 1) : 1,
+      exp: typeof player !== 'undefined' ? (player.exp || 0) : 0,
+      upgrades: typeof player !== 'undefined' && player.upgrades ? { ...player.upgrades } : null,
+      sectorId: typeof sectorState !== 'undefined' ? sectorState.currentSectorId : 0,
+      stageInSector: typeof sectorState !== 'undefined' ? sectorState.currentStageInSector : 1,
+      unlockedSectors: typeof sectorState !== 'undefined' && sectorState.unlockedSectors ? [...sectorState.unlockedSectors] : null,
+      gacha: gachaRaw
+    };
+  }
+
+  function applyGameSaveData(save) {
+    if (!save) return false;
+    if (typeof player !== 'undefined') {
+      if (typeof save.stardust === 'number') player.stardust = save.stardust;
+      if (typeof save.stage === 'number') player.stage = save.stage;
+      if (typeof save.exp === 'number') player.exp = save.exp;
+      if (save.upgrades && player.upgrades) Object.assign(player.upgrades, save.upgrades);
+    }
+    if (typeof sectorState !== 'undefined') {
+      if (typeof save.sectorId === 'number') sectorState.currentSectorId = save.sectorId;
+      if (typeof save.stageInSector === 'number') sectorState.currentStageInSector = save.stageInSector;
+      if (Array.isArray(save.unlockedSectors)) sectorState.unlockedSectors = [...save.unlockedSectors];
+    }
+    if (save.gacha) {
+      try { localStorage.setItem('star_evo_gacha_save_v1', JSON.stringify(save.gacha)); } catch (e) {}
+    }
+    if (typeof updateHud === 'function') updateHud();
+    return true;
+  }
+
+  // 按鈕事件綁定
+  let pausedBeforeAuth = false;
+  const authModal = document.getElementById('authModal');
+  document.getElementById('btnOpenAuth')?.addEventListener('click', () => {
+    pausedBeforeAuth = (typeof currentState !== 'undefined' && currentState === GAME_STATE.PLAYING);
+    if (pausedBeforeAuth && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PAUSED;
+    authModal?.classList.remove('hidden');
+    if (!sbClient) {
+      showAuthMsg('⚠️ 尚未設定 Supabase 金鑰：請在 index.html 最底部填入 SUPABASE_URL 與 SUPABASE_ANON_KEY', true);
+    } else {
+      document.getElementById('authStatusMsg')?.classList.add('hidden');
+    }
+    refreshAuthUI();
+  });
+
+  document.getElementById('btnCloseAuth')?.addEventListener('click', () => {
+    authModal?.classList.add('hidden');
+    if (pausedBeforeAuth && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PLAYING;
+  });
+
+  // Email 登入
+  document.getElementById('btnEmailLogin')?.addEventListener('click', async () => {
+    if (!sbClient) return showAuthMsg('請先填入 Supabase URL 與 Key', true);
+    const email = document.getElementById('authEmailInput').value.trim();
+    const password = document.getElementById('authPasswordInput').value;
+    if (!email || !password) return showAuthMsg('請輸入 Email 與密碼', true);
+
+    showAuthMsg('⏳ 正在登入中...');
+    const { data, error } = await sbClient.auth.signInWithPassword({ email, password });
+    if (error) return showAuthMsg(`登入失敗：${error.message}`, true);
+
+    currentUser = data.user;
+    refreshAuthUI();
+    const cloudSave = currentUser?.user_metadata?.star_evo_save;
+    if (cloudSave) {
+      applyGameSaveData(cloudSave);
+      showAuthMsg(`✅ 登入成功！已自動載入雲端進度（備份時間：${cloudSave.savedAt}）`);
+    } else {
+      showAuthMsg('✅ 登入成功！歡迎回來，指揮官！');
+    }
+  });
+
+  // Email 註冊
+  document.getElementById('btnEmailSignUp')?.addEventListener('click', async () => {
+    if (!sbClient) return showAuthMsg('請先填入 Supabase URL 與 Key', true);
+    const email = document.getElementById('authEmailInput').value.trim();
+    const password = document.getElementById('authPasswordInput').value;
+    if (!email || password.length < 6) return showAuthMsg('請輸入有效的 Email，且密碼至少需 6 個字元', true);
+
+    showAuthMsg('⏳ 正在建立指揮官帳號...');
+    const { data, error } = await sbClient.auth.signUp({
+      email,
+      password,
+      options: { data: { star_evo_save: collectGameSaveData() } }
+    });
+    if (error) return showAuthMsg(`註冊失敗：${error.message}`, true);
+
+    if (data.session) {
+      currentUser = data.user;
+      refreshAuthUI();
+      showAuthMsg('🎉 註冊並登入成功！已自動建立初始雲端存檔');
+    } else {
+      showAuthMsg('📧 註冊成功！請前往你的 Email 信箱點擊驗證連結後即可登入');
+    }
+  });
+
+  // 上傳雲端存檔
+  document.getElementById('btnCloudSave')?.addEventListener('click', async () => {
+    if (!sbClient || !currentUser) return;
+    showAuthMsg('⏳ 正在上傳存檔至 Supabase 雲端...');
+    const saveObj = collectGameSaveData();
+    const { data, error } = await sbClient.auth.updateUser({
+      data: { star_evo_save: saveObj }
+    });
+    if (error) return showAuthMsg(`上傳失敗：${error.message}`, true);
+    currentUser = data.user;
+    const syncEl = document.getElementById('authLastSync');
+    if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
+    showAuthMsg('✅ 雲端存檔上傳成功！');
+  });
+
+  // 讀取雲端存檔
+  document.getElementById('btnCloudLoad')?.addEventListener('click', async () => {
+    if (!sbClient || !currentUser) return;
+    showAuthMsg('⏳ 正在讀取雲端存檔...');
+    const { data, error } = await sbClient.auth.getUser();
+    if (error) return showAuthMsg(`讀取失敗：${error.message}`, true);
+    const saveObj = data?.user?.user_metadata?.star_evo_save;
+    if (!saveObj) return showAuthMsg('雲端目前沒有存檔紀錄，請先點擊「上傳雲端存檔」', true);
+    applyGameSaveData(saveObj);
+    showAuthMsg(`✅ 已成功還原雲端進度（備份時間：${saveObj.savedAt}），若剛載入寵物請重新整理頁面套用`);
+  });
+
+  // 登出
+  document.getElementById('btnEmailLogout')?.addEventListener('click', async () => {
+    if (!sbClient) return;
+    await sbClient.auth.signOut();
+    currentUser = null;
+    refreshAuthUI();
+    showAuthMsg('已安全登出帳號');
+  });
+})();
