@@ -1620,6 +1620,22 @@
     } else if (arch === 'solar') {
       bullets.push({ type: 'solar', x: sx, y: sy - 10, vx: 0, vy: -630, dmg, radius: 13, color: wpn.color, splash: 105, trail: [] });
       sound.playShoot('solar');
+      } else if (arch === 'cryo' || arch === 'frost' || arch === 'ice') {
+  [-0.12, 0, 0.12].forEach(a => {
+    bullets.push({ type: 'railgun', x: sx, y: sy - 10, vx: Math.sin(a) * 940, vy: -Math.cos(a) * 940, dmg: dmg * 0.55, radius: 5.5, color: wpn.color || '#38bdf8', pierce: 2, splash: 68, cryo: true, hitIds: new Set(), trail: [] });
+  });
+  spawnParticles(sx, sy - 12, '#7dd3fc', 5, 110);
+  sound.playShoot('railgun');
+} else if (arch === 'blade' || arch === 'starblade' || arch === 'slash' || arch === 'wave') {
+  [-18, 0, 18].forEach((ox, idx) => {
+    bullets.push({ type: 'laser', x: sx + ox, y: sy - (idx === 1 ? 14 : 6), vx: ox * 3.5, vy: -880, dmg: dmg * 0.62, radius: idx === 1 ? 8 : 6.5, color: wpn.color || '#f472b6', core: '#ffffff', pierce: 5, blade: true, hitIds: new Set(), trail: [] });
+  });
+  spawnShockwave(sx, sy - 10, 38, wpn.color || '#f472b6', 2);
+  sound.playShoot('pulse');
+} else if (arch === 'singularity' || arch === 'blackhole' || arch === 'void' || arch === 'gravity') {
+  bullets.push({ type: 'solar', x: sx, y: sy - 14, vx: 0, vy: -360, dmg: dmg * 1.15, radius: 16, color: wpn.color || '#a855f7', pierce: 10, splash: 145, blackhole: true, hitIds: new Set(), trail: [] });
+  spawnShockwave(sx, sy - 14, 52, '#c084fc', 2.5);
+  sound.playShoot('solar');
     }
   }
 
@@ -1641,7 +1657,8 @@
 
       const roll = Math.random();
       const stageBoost = 1 + (sectorState.currentStageInSector - 1) * 0.12;
-      const scale = sec.enemyScale * stageBoost;
+      const scale = sec.enemyScale * stageBoost * Math.pow(1.36, sectorState.currentSectorId) * (1 + (sectorState.currentStageInSector - 1) * 0.15);
+
       const rx = 38 + Math.random() * (width - 76);
 
       if (roll < 0.34) {
@@ -1694,15 +1711,18 @@
     const stageMult = 1 + (stg - 1) * 0.22;
     const isFinalStageBoss = stg === 10;
     const bossTitle = sec.bossTitles[stg - 1] || `${sec.name}守護者 Lv.${stg}`;
-    const bossHp = Math.round(sec.bossBaseHp * stageMult * (isFinalStageBoss ? 1.45 : 1));
+    const bossHp = Math.round(sec.bossBaseHp * stageMult * (isFinalStageBoss ? 1.45 : 1)) * (2.2 + sectorState.currentSectorId * 0.55) * (isFinalStageBoss ? 1.35 : 1);
+
     const bossRadius = sec.bossRadius + (isFinalStageBoss ? 10 : Math.floor(stg * 0.6));
 
     enemies.push({
       id: Math.random(), type: 'boss', x: width / 2, y: -110, targetY: 138,
       vx: 75 + stg * 3, vy: 65, radius: bossRadius,
       hp: bossHp, maxHp: bossHp,
+          shield: Math.round(bossHp * 0.45), maxShield: Math.round(bossHp * 0.45),
+
       accentColor: isFinalStageBoss ? '#fbbf24' : sec.accent, coreColor: sec.bossCore,
-      shootTimer: 1.35, phase: 0, stageNum: stg, isFinalStageBoss,
+      shootTimer: 0.95, phase: 0, stageNum: stg, isFinalStageBoss,
       exp: Math.round(160 * Math.pow(sec.enemyScale * stageMult, 0.72)),
       stardust: Math.round(80 * Math.pow(sec.enemyScale * stageMult, 0.75)),
       score: Math.round(2000 * sec.enemyScale * stageMult), hitFlash: 0
@@ -2600,6 +2620,10 @@
 
     updatePlayerWeapons(dt);
     spawnEnemyWave(dt);
+    if (particles.length > 140) particles.splice(0, particles.length - 140);
+    if (shockwaves.length > 18) shockwaves.splice(0, shockwaves.length - 18);
+    if (floatingTexts.length > 24) floatingTexts.splice(0, floatingTexts.length - 24);
+    if (bullets.length > 180) bullets.splice(0, bullets.length - 180);
 
     // 更新玩家子彈
     for (let i = bullets.length - 1; i >= 0; i--) {
@@ -2619,6 +2643,19 @@
       }
       b.x += b.vx * dt;
       b.y += b.vy * dt;
+            if (b.blackhole) {
+        enemies.forEach(en => {
+          if (!en.dead) {
+            const dist = Math.hypot(b.x - en.x, b.y - en.y);
+            if (dist > 12 && dist < 210) {
+              const pull = (1 - dist / 210) * 260 * dt;
+              en.x += ((b.x - en.x) / dist) * pull;
+              en.y += ((b.y - en.y) / dist) * pull;
+            }
+          }
+        });
+      }
+
 
       if (b.y < -60 || b.y > height + 60 || b.x < -60 || b.x > width + 60) {
         bullets.splice(i, 1);
@@ -2632,6 +2669,9 @@
 
         if (Math.hypot(b.x - e.x, b.y - e.y) < b.radius + e.radius) {
           damageEnemy(e, b.dmg);
+                    if (b.cryo) { e.vy *= 0.82; e.vx *= 0.82; spawnParticles(e.x, e.y, '#7dd3fc', 3, 60); }
+          if (b.blade) { spawnParticles(e.x, e.y, '#f472b6', 3, 95); }
+
           spawnParticles(b.x, b.y, b.color, 4, 80);
 
           if (b.type === 'tesla') triggerTeslaChain(e, b.dmg);
