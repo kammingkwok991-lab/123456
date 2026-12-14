@@ -3807,16 +3807,50 @@
 
   // ============================================================================
 // ============================================================================
-// 23 & 24. 全進度自動存檔防重置引擎 + 後期防卡頓優化 + Supabase 雲端同步系統
+// 23 & 24. 極致防卡頓引擎 + 全進度自動存檔 + 排行榜 / 好友 / 1v1 競技場系統
 // ============================================================================
-(function initFullSaveAntiLagAndAuthSystem() {
+(function initUltimateGalaxySystem() {
   const SUPABASE_URL = 'https://mmbfrquzxahnldibylqn.supabase.co';
   const SUPABASE_ANON_KEY = 'sb_publishable_l-3PKINOj2g_VWetAyyvsw_2S_rY200';
   const LOCAL_FULL_SAVE_KEY = 'star_evo_full_state_v2';
 
   // --------------------------------------------------------------------------
-  // 一、後期防卡頓效能引擎（自動優化 iPad Safari 畫布陰影與粒子/子彈數量上限）
+  // 一、深度防卡頓效能引擎（鎖定 60FPS 防過熱、阻斷 DOM 過度掃描、畫布光影加速）
   // --------------------------------------------------------------------------
+  // 1. 防止 iPad 120Hz ProMotion 螢幕過度渲染導致發熱降頻
+  if (window.requestAnimationFrame && !window.__rafCapped) {
+    window.__rafCapped = true;
+    const origRAF = window.requestAnimationFrame.bind(window);
+    let lastFrameTime = 0;
+    window.requestAnimationFrame = function(callback) {
+      return origRAF(function(timestamp) {
+        if (timestamp - lastFrameTime < 15.2) {
+          origRAF(callback);
+          return;
+        }
+        lastFrameTime = timestamp;
+        callback(timestamp);
+      });
+    };
+  }
+
+  // 2. 防止 HUD 數字跳動時觸發全域翻譯掃描造成 CPU 卡頓
+  if (typeof window.applyDomTranslation === 'function' && !window.__transThrottled) {
+    window.__transThrottled = true;
+    const origTrans = window.applyDomTranslation;
+    let lastTransLang = null;
+    let lastTransTime = 0;
+    window.applyDomTranslation = function(root) {
+      const now = performance.now();
+      const curL = typeof currentLang !== 'undefined' ? currentLang : 'zh';
+      if (curL === lastTransLang && now - lastTransTime < 1500) return;
+      lastTransLang = curL;
+      lastTransTime = now;
+      return origTrans.apply(this, arguments);
+    };
+  }
+
+  // 3. 畫布陰影與混色模式動態加速
   if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.__lagPatched) {
     CanvasRenderingContext2D.prototype.__lagPatched = true;
     const origShadowDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur');
@@ -3824,34 +3858,49 @@
       Object.defineProperty(CanvasRenderingContext2D.prototype, 'shadowBlur', {
         get: origShadowDesc.get,
         set: function(val) {
-          const heavyCombat = (typeof enemies !== 'undefined' && Array.isArray(enemies) && enemies.length > 10) ||
-                              (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 30) ||
-                              (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 20);
-          origShadowDesc.set.call(this, heavyCombat ? 0 : Math.min(val, 6));
+          const heavy = (typeof enemies !== 'undefined' && Array.isArray(enemies) && enemies.length > 8) ||
+                        (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 25) ||
+                        (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 15);
+          origShadowDesc.set.call(this, heavy ? 0 : Math.min(val, 5));
+        }
+      });
+    }
+    const origCompDesc = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'globalCompositeOperation');
+    if (origCompDesc && origCompDesc.set) {
+      Object.defineProperty(CanvasRenderingContext2D.prototype, 'globalCompositeOperation', {
+        get: origCompDesc.get,
+        set: function(val) {
+          if ((val === 'lighter' || val === 'screen') &&
+              typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 35) {
+            origCompDesc.set.call(this, 'source-over');
+            return;
+          }
+          origCompDesc.set.call(this, val);
         }
       });
     }
   }
 
+  // 4. 定期清理多餘粒子、傷害文字與溢位掉落物（自動折算為星塵與經驗）
   function pruneHeavyEntities() {
     try {
-      if (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 65) {
-        particles.splice(0, particles.length - 65);
+      if (typeof particles !== 'undefined' && Array.isArray(particles) && particles.length > 45) {
+        particles.splice(0, particles.length - 45);
       }
-      if (typeof floatingTexts !== 'undefined' && Array.isArray(floatingTexts) && floatingTexts.length > 18) {
-        floatingTexts.splice(0, floatingTexts.length - 18);
+      if (typeof floatingTexts !== 'undefined' && Array.isArray(floatingTexts) && floatingTexts.length > 12) {
+        floatingTexts.splice(0, floatingTexts.length - 12);
       }
-      if (typeof damageTexts !== 'undefined' && Array.isArray(damageTexts) && damageTexts.length > 18) {
-        damageTexts.splice(0, damageTexts.length - 18);
+      if (typeof damageTexts !== 'undefined' && Array.isArray(damageTexts) && damageTexts.length > 12) {
+        damageTexts.splice(0, damageTexts.length - 12);
       }
-      if (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 150) {
-        bullets.splice(0, bullets.length - 150);
+      if (typeof bullets !== 'undefined' && Array.isArray(bullets) && bullets.length > 110) {
+        bullets.splice(0, bullets.length - 110);
       }
-      if (typeof enemyBullets !== 'undefined' && Array.isArray(enemyBullets) && enemyBullets.length > 110) {
-        enemyBullets.splice(0, enemyBullets.length - 110);
+      if (typeof enemyBullets !== 'undefined' && Array.isArray(enemyBullets) && enemyBullets.length > 85) {
+        enemyBullets.splice(0, enemyBullets.length - 85);
       }
-      if (typeof drops !== 'undefined' && Array.isArray(drops) && drops.length > 45) {
-        const excess = drops.splice(0, drops.length - 45);
+      if (typeof drops !== 'undefined' && Array.isArray(drops) && drops.length > 35) {
+        const excess = drops.splice(0, drops.length - 35);
         if (typeof player !== 'undefined') {
           excess.forEach(d => {
             if (typeof player.stardust === 'number') player.stardust += (d.value || d.amount || 5);
@@ -3861,10 +3910,10 @@
       }
     } catch (e) {}
   }
-  setInterval(pruneHeavyEntities, 150);
+  setInterval(pruneHeavyEntities, 120);
 
   // --------------------------------------------------------------------------
-  // 二、全等級、全升級、全資源深度存檔與「開始遠征」防歸零保護系統
+  // 二、全等級、全升級、全資源深度存檔與防歸零保護系統
   // --------------------------------------------------------------------------
   const TRANSIENT_KEYS = new Set([
     'x', 'y', 'vx', 'vy', 'ax', 'ay', 'width', 'height', 'radius',
@@ -3922,13 +3971,22 @@
         });
       }
     }
-    if (p.skills && typeof p.skills === 'object') {
-      Object.values(p.skills).forEach(v => {
-        if (typeof v === 'number') score += v;
-        else if (v && typeof v.level === 'number') score += v.level;
+    return score;
+  }
+
+  function calcCombatPower() {
+    const lv = typeof player !== 'undefined' ? (Number(player.level) || 1) : 1;
+    const stg = typeof player !== 'undefined' ? (Number(player.stage) || 1) : 1;
+    let upgSum = 0;
+    if (typeof player !== 'undefined' && player.upgrades) {
+      Object.values(player.upgrades).forEach(v => {
+        if (typeof v === 'number') upgSum += v;
+        else if (v && typeof v.level === 'number') upgSum += v.level;
       });
     }
-    return score;
+    const petBonus = (typeof gachaState !== 'undefined' && gachaState.equippedPet) ? 250 : 0;
+    const mountBonus = (typeof gachaState !== 'undefined' && gachaState.equippedMount) ? 350 : 0;
+    return Math.round(lv * 120 + stg * 450 + upgSum * 65 + petBonus + mountBonus);
   }
 
   let latestSavedSnapshot = null;
@@ -3965,8 +4023,12 @@
     try { if (typeof unlockedShips !== 'undefined') globals.unlockedShips = sanitizeForSave(unlockedShips); } catch (e) {}
 
     return {
-      version: 2,
+      version: 3,
       savedAt: new Date().toLocaleString(),
+      combatPower: calcCombatPower(),
+      arenaPoints: Number(localStorage.getItem('star_evo_arena_points') || 1000),
+      arenaWins: Number(localStorage.getItem('star_evo_arena_wins') || 0),
+      friends: JSON.parse(localStorage.getItem('star_evo_friends') || '[]'),
       playerData: typeof player !== 'undefined' ? sanitizeForSave(player) : null,
       sectorData: typeof sectorState !== 'undefined' ? sanitizeForSave(sectorState) : null,
       gachaData: typeof gachaState !== 'undefined' ? sanitizeForSave(gachaState) : gachaRaw,
@@ -3977,6 +4039,9 @@
 
   function applyGameSaveData(save) {
     if (!save) return false;
+    if (typeof save.arenaPoints === 'number') localStorage.setItem('star_evo_arena_points', String(save.arenaPoints));
+    if (typeof save.arenaWins === 'number') localStorage.setItem('star_evo_arena_wins', String(save.arenaWins));
+    if (Array.isArray(save.friends)) localStorage.setItem('star_evo_friends', JSON.stringify(save.friends));
 
     if (save.localStorageDump && typeof save.localStorageDump === 'object') {
       try {
@@ -4021,14 +4086,12 @@
     return true;
   }
 
-  // 本機自動存檔 + 偵測「開始遠征」若把等級/升級歸零則自動還原
   function autoSaveAndGuardReset() {
     if (typeof player === 'undefined') return;
     const currentSnap = collectGameSaveData();
     const curScore = calcProgressScore(currentSnap);
     const savedScore = calcProgressScore(latestSavedSnapshot);
 
-    // 若原本已有等級或升級紀錄，但按下開始遊戲後被重置回初始狀態，立即自動還原！
     if (savedScore > 0 && curScore === 0 && latestSavedSnapshot) {
       applyGameSaveData(latestSavedSnapshot);
       return;
@@ -4040,20 +4103,51 @@
     }
   }
 
-  // 啟動時立即讀取本機完整存檔（確保未登入重新整理也完整保留等級與升級）
   setTimeout(() => {
     if (latestSavedSnapshot) applyGameSaveData(latestSavedSnapshot);
   }, 80);
-
-  // 每 1.5 秒自動檢查並同步本機全進度；每次點擊升級按鈕後也立即存檔
   setInterval(autoSaveAndGuardReset, 1500);
   document.addEventListener('click', () => setTimeout(autoSaveAndGuardReset, 180));
 
   // --------------------------------------------------------------------------
-  // 三、Supabase 雲端帳號登入與全進度同步系統
+  // 三、Supabase 連線與玩家公開戰績同步（支援排行榜、好友、競技場）
   // --------------------------------------------------------------------------
   let sbClient = null;
   let currentUser = null;
+  let tableReady = true;
+
+  async function syncPublicProfile() {
+    if (!sbClient || !currentUser) return;
+    const saveObj = collectGameSaveData();
+    const maxW = Math.max(
+      Number(saveObj.globals?.maxWave || 1),
+      Number(saveObj.globals?.wave || 1),
+      Number(saveObj.globals?.currentWave || 1),
+      Number(saveObj.sectorData?.currentStageInSector || 1)
+    );
+    const payload = {
+      user_id: currentUser.id,
+      email: currentUser.email,
+      nickname: currentUser.email.split('@')[0],
+      level: Number(saveObj.playerData?.level || 1),
+      stage: Number(saveObj.playerData?.stage || 1),
+      max_wave: maxW,
+      combat_power: saveObj.combatPower,
+      arena_points: saveObj.arenaPoints,
+      arena_wins: saveObj.arenaWins,
+      equipped_pet: saveObj.gachaData?.equippedPet || null,
+      equipped_mount: saveObj.gachaData?.equippedMount || null,
+      friends: saveObj.friends || [],
+      save_snapshot: saveObj,
+      updated_at: new Date().toISOString()
+    };
+    const { error } = await sbClient.from('player_profiles').upsert(payload, { onConflict: 'user_id' });
+    if (error) {
+      tableReady = false;
+    } else {
+      tableReady = true;
+    }
+  }
 
   function bootSupabase() {
     try {
@@ -4062,10 +4156,12 @@
         sbClient.auth.getSession().then(({ data }) => {
           currentUser = data?.session?.user || null;
           refreshAuthUI();
+          if (currentUser) syncPublicProfile();
         });
         sbClient.auth.onAuthStateChange((_event, session) => {
           currentUser = session?.user || null;
           refreshAuthUI();
+          if (currentUser) syncPublicProfile();
         });
       }
     } catch (err) {
@@ -4082,7 +4178,26 @@
     document.head.appendChild(sdkScript);
   }
 
-  const authModalHtml = `
+  // --------------------------------------------------------------------------
+  // 四、注入頂部按鈕（🏆 排行 / 👥 好友 / ⚔️ 競技場）與彈窗介面
+  // --------------------------------------------------------------------------
+  const authBtn = document.getElementById('btnOpenAuth');
+  if (authBtn && !document.getElementById('btnOpenSocialHub')) {
+    authBtn.insertAdjacentHTML('afterend', `
+      <button id="btnOpenLeaderboard" class="glass-btn rounded-xl px-2.5 py-1.5 text-xs font-bold text-amber-300 border border-amber-400/40 cursor-pointer flex items-center gap-1">
+        🏆 <span class="hidden sm:inline">排行</span>
+      </button>
+      <button id="btnOpenFriends" class="glass-btn rounded-xl px-2.5 py-1.5 text-xs font-bold text-sky-300 border border-sky-400/40 cursor-pointer flex items-center gap-1">
+        👥 <span class="hidden sm:inline">好友</span>
+      </button>
+      <button id="btnOpenArena" class="glass-btn rounded-xl px-2.5 py-1.5 text-xs font-bold text-rose-300 border border-rose-400/40 cursor-pointer flex items-center gap-1">
+        ⚔️ <span class="hidden sm:inline">競技場</span>
+      </button>
+    `);
+  }
+
+  const modalsHtml = `
+    <!-- 帳號管理彈窗 -->
     <div id="authModal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto">
       <div class="glass-panel rounded-2xl max-w-md w-full p-5 sm:p-6 border border-emerald-400/50 shadow-2xl text-slate-100">
         <div class="flex items-center justify-between border-b border-slate-700/80 pb-3 mb-4">
@@ -4109,7 +4224,7 @@
               ✨ 註冊新帳號
             </button>
           </div>
-          <p class="text-[11px] text-slate-400 text-center pt-1">完整同步等級、所有屬性升級、關卡星域、飛船與寵物</p>
+          <p class="text-[11px] text-slate-400 text-center pt-1">登入後自動同步全升級存檔、全球排行榜、好友與競技場</p>
         </div>
 
         <div id="authLoggedInView" class="hidden space-y-3">
@@ -4134,9 +4249,128 @@
         </div>
       </div>
     </div>
-  `;
-  document.body.insertAdjacentHTML('beforeend', authModalHtml);
 
+    <!-- 排行榜 / 好友 / 競技場 整合中心 -->
+    <div id="socialArenaModal" class="hidden fixed inset-0 z-50 bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 sm:p-5 pointer-events-auto">
+      <div class="glass-panel rounded-2xl max-w-2xl w-full max-h-[90vh] flex flex-col border border-amber-400/40 shadow-2xl text-slate-100 overflow-hidden">
+        <!-- 頂部導覽分頁 -->
+        <div class="flex items-center justify-between p-4 border-b border-slate-700/80 bg-slate-900/80">
+          <div class="flex items-center gap-1.5 sm:gap-2">
+            <button data-hub-tab="leaderboard" class="hub-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-amber-500 text-slate-950 cursor-pointer">🏆 全球排行榜</button>
+            <button data-hub-tab="friends" class="hub-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-slate-800 text-slate-300 cursor-pointer">👥 好友系統</button>
+            <button data-hub-tab="arena" class="hub-tab-btn px-3 py-1.5 rounded-xl text-xs font-black bg-slate-800 text-slate-300 cursor-pointer">⚔️ 星際競技場</button>
+          </div>
+          <button id="btnCloseSocialHub" class="glass-btn rounded-xl px-3 py-1 text-xs font-bold text-slate-200 cursor-pointer">✕ 關閉</button>
+        </div>
+
+        <div id="socialNoticeBanner" class="hidden mx-4 mt-3 p-2.5 rounded-xl text-xs font-bold bg-amber-950/80 border border-amber-500/50 text-amber-200"></div>
+
+        <!-- 分頁一：全球排行榜 -->
+        <div id="tabPanelLeaderboard" class="p-4 overflow-y-auto space-y-3 flex-1">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex gap-1.5">
+              <button data-lb-sort="combat_power" class="lb-sort-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-amber-500/20 border border-amber-400 text-amber-300 cursor-pointer">⚡ 綜合戰力榜</button>
+              <button data-lb-sort="max_wave" class="lb-sort-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">🌊 最高波數榜</button>
+              <button data-lb-sort="arena_points" class="lb-sort-btn px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 border border-slate-700 text-slate-300 cursor-pointer">⚔️ 競技積分榜</button>
+            </div>
+            <button id="btnRefreshLeaderboard" class="px-2.5 py-1 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-emerald-300 border border-emerald-500/40 cursor-pointer">🔄 更新戰績</button>
+          </div>
+          <div id="leaderboardListContainer" class="space-y-2"></div>
+        </div>
+
+        <!-- 分頁二：好友系統 -->
+        <div id="tabPanelFriends" class="hidden p-4 overflow-y-auto space-y-3 flex-1">
+          <div class="p-3 rounded-xl bg-slate-900/90 border border-sky-500/30 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <div class="text-[11px] text-slate-400">我的指揮官搜尋帳號</div>
+              <div id="myFriendCodeText" class="text-xs font-black text-sky-300">尚未登入（請先登入以開啟跨裝置好友）</div>
+            </div>
+            <button id="btnCopyMyEmail" class="px-3 py-1.5 rounded-lg bg-sky-600 hover:bg-sky-500 text-white text-xs font-bold cursor-pointer">📋 複製帳號</button>
+          </div>
+
+          <div class="flex gap-2">
+            <input id="friendSearchInput" type="text" placeholder="輸入好友 Email 或暱稱搜尋..." class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-xs text-white focus:outline-none focus:border-sky-400" />
+            <button id="btnSearchFriend" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-black cursor-pointer">🔍 搜尋玩家</button>
+          </div>
+
+          <div id="friendSearchResults" class="space-y-2"></div>
+          <div class="text-xs font-black text-slate-300 pt-1 border-t border-slate-800">我的星際好友列表</div>
+          <div id="myFriendsListContainer" class="space-y-2"></div>
+        </div>
+
+        <!-- 分頁三：星際競技場 -->
+        <div id="tabPanelArena" class="hidden p-4 overflow-y-auto space-y-3 flex-1">
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="p-2.5 rounded-xl bg-slate-900 border border-rose-500/30">
+              <div class="text-[11px] text-slate-400">我的競技積分</div>
+              <div id="myArenaPointsDisplay" class="text-base font-black text-rose-400">1000</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900 border border-amber-500/30">
+              <div class="text-[11px] text-slate-400">我的戰力 CP</div>
+              <div id="myArenaCpDisplay" class="text-base font-black text-amber-300">100</div>
+            </div>
+            <div class="p-2.5 rounded-xl bg-slate-900 border border-emerald-500/30">
+              <div class="text-[11px] text-slate-400">競技場勝場</div>
+              <div id="myArenaWinsDisplay" class="text-base font-black text-emerald-300">0</div>
+            </div>
+          </div>
+          <div class="text-xs text-slate-300 flex items-center justify-between">
+            <span>選擇一名指揮官發起 1v1 飛船決鬥（勝利獲得 <strong class="text-amber-300">+25 積分</strong> 與 <strong class="text-sky-300">+1,500 星塵</strong>）：</span>
+            <button id="btnRefreshArena" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs font-bold text-rose-300 cursor-pointer">🔄 換一批對手</button>
+          </div>
+          <div id="arenaOpponentsContainer" class="space-y-2"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 1v1 競技場即時對戰全螢幕畫布 -->
+    <div id="arenaDuelOverlay" class="hidden fixed inset-0 z-[60] bg-slate-950 flex flex-col pointer-events-auto select-none">
+      <div class="p-3 bg-slate-900/95 border-b border-slate-800 flex items-center justify-between gap-2">
+        <div class="flex-1">
+          <div class="flex justify-between text-xs font-black text-emerald-300 mb-1">
+            <span id="duelMyName">我方戰艦</span>
+            <span id="duelMyHpText">100%</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="duelMyHpBar" class="h-full bg-emerald-400 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+
+        <div class="px-3 text-center">
+          <div class="text-xs font-black text-amber-400">VS</div>
+          <div id="duelTimerText" class="text-sm font-black text-white">60s</div>
+        </div>
+
+        <div class="flex-1">
+          <div class="flex justify-between text-xs font-black text-rose-300 mb-1">
+            <span id="duelOppHpText">100%</span>
+            <span id="duelOppName">對手戰艦</span>
+          </div>
+          <div class="w-full h-2.5 bg-slate-800 rounded-full overflow-hidden">
+            <div id="duelOppHpBar" class="h-full bg-rose-500 transition-all duration-100" style="width:100%"></div>
+          </div>
+        </div>
+
+        <button id="btnQuitArenaDuel" class="ml-2 px-2.5 py-1.5 rounded-xl bg-slate-800 text-xs font-bold text-slate-300 cursor-pointer">撤退</button>
+      </div>
+
+      <div class="relative flex-1 overflow-hidden">
+        <canvas id="arenaCanvas" class="w-full h-full block touch-none"></canvas>
+        <div id="arenaResultCard" class="hidden absolute inset-0 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+          <div class="glass-panel rounded-2xl max-w-sm w-full p-6 text-center border border-amber-400/50 space-y-3">
+            <div id="arenaResultTitle" class="text-2xl font-black text-amber-300">🏆 競技場勝利！</div>
+            <div id="arenaResultDesc" class="text-xs text-slate-200 leading-relaxed"></div>
+            <button id="btnCloseArenaResult" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-black text-sm cursor-pointer">返回競技場</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  `;
+  document.body.insertAdjacentHTML('beforeend', modalsHtml);
+
+  // --------------------------------------------------------------------------
+  // 五、帳號登入與雲端存檔事件
+  // --------------------------------------------------------------------------
   function showAuthMsg(text, isError = false) {
     const box = document.getElementById('authStatusMsg');
     if (!box) return;
@@ -4150,16 +4384,19 @@
     const outView = document.getElementById('authLoggedOutView');
     const inView = document.getElementById('authLoggedInView');
     const emailText = document.getElementById('authUserEmail');
+    const friendCodeEl = document.getElementById('myFriendCodeText');
 
     if (currentUser && currentUser.email) {
       if (labelEl) labelEl.textContent = currentUser.email.split('@')[0];
       if (outView) outView.classList.add('hidden');
       if (inView) inView.classList.remove('hidden');
       if (emailText) emailText.textContent = currentUser.email;
+      if (friendCodeEl) friendCodeEl.textContent = currentUser.email;
     } else {
       if (labelEl) labelEl.textContent = '登入';
       if (outView) outView.classList.remove('hidden');
       if (inView) inView.classList.add('hidden');
+      if (friendCodeEl) friendCodeEl.textContent = '尚未登入（請先登入以開啟跨裝置好友）';
     }
   }
 
@@ -4170,6 +4407,7 @@
       const saveObj = collectGameSaveData();
       const { data } = await sbClient.auth.updateUser({ data: { star_evo_save: saveObj } });
       if (data?.user) currentUser = data.user;
+      await syncPublicProfile();
       const syncEl = document.getElementById('authLastSync');
       if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
     } catch (e) {}
@@ -4180,19 +4418,30 @@
   });
   window.addEventListener('pagehide', syncCloudSilently);
 
-  let pausedBeforeAuth = false;
-  const authModal = document.getElementById('authModal');
+  let pausedBeforeModal = false;
+  function pauseGameForModal() {
+    if (typeof currentState !== 'undefined' && currentState === GAME_STATE.PLAYING) {
+      pausedBeforeModal = true;
+      currentState = GAME_STATE.PAUSED;
+    }
+  }
+  function resumeGameAfterModal() {
+    if (pausedBeforeModal && typeof GAME_STATE !== 'undefined') {
+      pausedBeforeModal = false;
+      currentState = GAME_STATE.PLAYING;
+    }
+  }
+
   document.getElementById('btnOpenAuth')?.addEventListener('click', () => {
-    pausedBeforeAuth = (typeof currentState !== 'undefined' && currentState === GAME_STATE.PLAYING);
-    if (pausedBeforeAuth && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PAUSED;
-    authModal?.classList.remove('hidden');
+    pauseGameForModal();
+    document.getElementById('authModal')?.classList.remove('hidden');
     document.getElementById('authStatusMsg')?.classList.add('hidden');
     refreshAuthUI();
   });
 
   document.getElementById('btnCloseAuth')?.addEventListener('click', () => {
-    authModal?.classList.add('hidden');
-    if (pausedBeforeAuth && typeof GAME_STATE !== 'undefined') currentState = GAME_STATE.PLAYING;
+    document.getElementById('authModal')?.classList.add('hidden');
+    resumeGameAfterModal();
   });
 
   document.getElementById('btnEmailLogin')?.addEventListener('click', async () => {
@@ -4207,6 +4456,7 @@
 
     currentUser = data.user;
     refreshAuthUI();
+    await syncPublicProfile();
     const cloudSave = currentUser?.user_metadata?.star_evo_save;
     if (cloudSave) {
       applyGameSaveData(cloudSave);
@@ -4214,7 +4464,7 @@
       setTimeout(() => window.location.reload(), 800);
     } else {
       await syncCloudSilently();
-      showAuthMsg('✅ 登入成功！已將目前等級與升級綁定至此帳號');
+      showAuthMsg('✅ 登入成功！已將目前等級與戰績同步至排行榜');
     }
   });
 
@@ -4235,24 +4485,24 @@
     if (data.session) {
       currentUser = data.user;
       refreshAuthUI();
-      showAuthMsg('🎉 註冊並登入成功！已完整備份所有等級與升級');
+      await syncPublicProfile();
+      showAuthMsg('🎉 註冊並登入成功！已完整備份並加入全球排行榜');
     } else {
-      showAuthMsg('📧 註冊成功！請前往你的 Email 信箱點擊驗證連結後即可登入');
+      showAuthMsg('📧 註冊成功！請前往信箱驗證或於 Supabase 關閉 Confirm email 後登入');
     }
   });
 
   document.getElementById('btnCloudSave')?.addEventListener('click', async () => {
     if (!sbClient || !currentUser) return;
-    showAuthMsg('⏳ 正在上傳所有等級、升級與飛船寵物存檔...');
+    showAuthMsg('⏳ 正在上傳全進度並更新排行榜戰績...');
     const saveObj = collectGameSaveData();
-    const { data, error } = await sbClient.auth.updateUser({
-      data: { star_evo_save: saveObj }
-    });
+    const { data, error } = await sbClient.auth.updateUser({ data: { star_evo_save: saveObj } });
     if (error) return showAuthMsg(`上傳失敗：${error.message}`, true);
     currentUser = data.user;
+    await syncPublicProfile();
     const syncEl = document.getElementById('authLastSync');
     if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
-    showAuthMsg('✅ 等級、所有升級項目、關卡與飛船寵物已全部上傳雲端！');
+    showAuthMsg('✅ 等級、所有升級項目、關卡與排行榜戰績已更新！');
   });
 
   document.getElementById('btnCloudLoad')?.addEventListener('click', async () => {
@@ -4276,7 +4526,549 @@
     refreshAuthUI();
     showAuthMsg('✅ 已備份最新進度並安全登出');
   });
+
+  // --------------------------------------------------------------------------
+  // 六、全球排行榜、好友系統與 1v1 競技場邏輯
+  // --------------------------------------------------------------------------
+  const BUILTIN_RIVALS = [
+    { user_id: 'bot_1', nickname: '銀河總司令・Vega', email: 'vega@galaxy.ai', level: 45, stage: 12, max_wave: 68, combat_power: 14800, arena_points: 1650 },
+    { user_id: 'bot_2', nickname: '星雲獵手・Nova', email: 'nova@galaxy.ai', level: 32, stage: 9, max_wave: 45, combat_power: 9600, arena_points: 1420 },
+    { user_id: 'bot_3', nickname: '量子巡洋艦・Orion', email: 'orion@galaxy.ai', level: 22, stage: 6, max_wave: 30, combat_power: 6200, arena_points: 1240 },
+    { user_id: 'bot_4', nickname: '新星領航員・Lyra', email: 'lyra@galaxy.ai', level: 12, stage: 3, max_wave: 15, combat_power: 2900, arena_points: 1080 }
+  ];
+
+  let currentLbSort = 'combat_power';
+  let cachedProfiles = [];
+
+  function showSocialBanner(msg) {
+    const el = document.getElementById('socialNoticeBanner');
+    if (!el) return;
+    if (!msg) {
+      el.classList.add('hidden');
+      return;
+    }
+    el.textContent = msg;
+    el.classList.remove('hidden');
+  }
+
+  function getLocalFriends() {
+    try { return JSON.parse(localStorage.getItem('star_evo_friends') || '[]'); } catch (e) { return []; }
+  }
+
+  async function addFriendByProfile(profile) {
+    if (!profile || !profile.user_id) return;
+    if (currentUser && profile.user_id === currentUser.id) {
+      return showSocialBanner('⚠️ 不能加自己為好友喔！');
+    }
+    const list = getLocalFriends();
+    if (list.some(f => f.user_id === profile.user_id)) {
+      return showSocialBanner(`✅ ${profile.nickname || profile.email} 已經在你的好友名單中了`);
+    }
+    list.push({
+      user_id: profile.user_id,
+      email: profile.email,
+      nickname: profile.nickname || (profile.email ? profile.email.split('@')[0] : '指揮官')
+    });
+    localStorage.setItem('star_evo_friends', JSON.stringify(list));
+    showSocialBanner(`🎉 已成功將「${profile.nickname || profile.email}」加入好友！`);
+    await syncCloudSilently();
+    renderFriendsPanel();
+  }
+
+  async function fetchAllProfiles(sortBy = currentLbSort) {
+    if (currentUser && sbClient) await syncPublicProfile();
+    let rows = [];
+    if (sbClient) {
+      const { data, error } = await sbClient
+        .from('player_profiles')
+        .select('*')
+        .order(sortBy, { ascending: false })
+        .limit(50);
+      if (!error && Array.isArray(data)) {
+        rows = data;
+        tableReady = true;
+      } else if (error) {
+        tableReady = false;
+      }
+    }
+
+    // 確保目前玩家也出現在列表（即使尚未執行 SQL 也能預覽自己的名次）
+    if (currentUser && !rows.some(r => r.user_id === currentUser.id)) {
+      const mySave = collectGameSaveData();
+      rows.push({
+        user_id: currentUser.id,
+        email: currentUser.email,
+        nickname: currentUser.email.split('@')[0],
+        level: Number(mySave.playerData?.level || 1),
+        stage: Number(mySave.playerData?.stage || 1),
+        max_wave: Number(mySave.globals?.maxWave || mySave.globals?.wave || 1),
+        combat_power: mySave.combatPower,
+        arena_points: mySave.arenaPoints
+      });
+    }
+
+    const merged = [...rows, ...BUILTIN_RIVALS];
+    merged.sort((a, b) => (Number(b[sortBy]) || 0) - (Number(a[sortBy]) || 0));
+    cachedProfiles = merged;
+    return merged;
+  }
+
+  async function renderLeaderboardPanel() {
+    const box = document.getElementById('leaderboardListContainer');
+    if (!box) return;
+    box.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">⏳ 正在載入全服指揮官戰績...</div>';
+    const list = await fetchAllProfiles(currentLbSort);
+
+    if (!tableReady && sbClient) {
+      showSocialBanner('💡 提示：目前顯示本機與星際守衛榜；在 Supabase 執行 SQL 建表後即可顯示所有真實玩家！');
+    } else if (!currentUser) {
+      showSocialBanner('💡 登入帳號後，你的戰力與等級就會自動登上全球排行榜與其他玩家競爭！');
+    } else {
+      showSocialBanner('');
+    }
+
+    const myFriends = getLocalFriends();
+    box.innerHTML = list.map((p, idx) => {
+      const rankBadge = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : `#${idx + 1}`;
+      const isMe = currentUser && p.user_id === currentUser.id;
+      const isFriend = myFriends.some(f => f.user_id === p.user_id);
+      const name = p.nickname || (p.email ? p.email.split('@')[0] : '未知指揮官');
+      return `
+        <div class="p-3 rounded-xl bg-slate-900/90 border ${isMe ? 'border-emerald-400/70' : 'border-slate-800'} flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-7 text-center font-black text-sm text-amber-300 shrink-0">${rankBadge}</div>
+            <div class="min-w-0">
+              <div class="text-xs font-black text-white truncate">${name} ${isMe ? '<span class="text-emerald-400">(我)</span>' : ''}</div>
+              <div class="text-[11px] text-slate-400">Lv.${p.level || 1} · 飛船 ${p.stage || 1}階 · 波數 ${p.max_wave || 1}</div>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="text-right mr-1">
+              <div class="text-xs font-black text-amber-300">⚡ ${p.combat_power || 100}</div>
+              <div class="text-[10px] text-rose-300">⚔️ ${p.arena_points || 1000} 分</div>
+            </div>
+            ${!isMe ? `
+              <button data-add-friend="${p.user_id}" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${isFriend ? 'bg-slate-800 text-slate-400' : 'bg-sky-600 hover:bg-sky-500 text-white'} cursor-pointer">
+                ${isFriend ? '已加好友' : '➕ 好友'}
+              </button>
+              <button data-challenge-id="${p.user_id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-black bg-rose-600 hover:bg-rose-500 text-white cursor-pointer">
+                ⚔️ 挑戰
+              </button>
+            ` : ''}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function renderFriendsPanel() {
+    const box = document.getElementById('myFriendsListContainer');
+    if (!box) return;
+    const friends = getLocalFriends();
+    if (friends.length === 0) {
+      box.innerHTML = '<div class="text-xs text-slate-400 text-center py-6">目前還沒有好友，可透過上方搜尋 Email 或在排行榜點擊「➕ 好友」添加！</div>';
+      return;
+    }
+
+    let liveMap = {};
+    if (sbClient && tableReady) {
+      const ids = friends.map(f => f.user_id).filter(id => !id.startsWith('bot_'));
+      if (ids.length > 0) {
+        const { data } = await sbClient.from('player_profiles').select('*').in('user_id', ids);
+        if (Array.isArray(data)) data.forEach(r => { liveMap[r.user_id] = r; });
+      }
+    }
+    BUILTIN_RIVALS.forEach(b => { liveMap[b.user_id] = b; });
+
+    const todayKey = new Date().toISOString().slice(0, 10);
+    box.innerHTML = friends.map(f => {
+      const info = liveMap[f.user_id] || f;
+      const gifted = localStorage.getItem(`star_gift_${todayKey}_${f.user_id}`) === '1';
+      return `
+        <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-black text-sky-300 truncate">${info.nickname || f.nickname}</div>
+            <div class="text-[11px] text-slate-400">Lv.${info.level || 1} · 飛船 ${info.stage || 1}階 · 戰力 ⚡${info.combat_power || 100}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button data-gift-friend="${f.user_id}" class="px-2 py-1.5 rounded-lg text-[11px] font-bold ${gifted ? 'bg-slate-800 text-slate-500' : 'bg-amber-500 text-slate-950'} cursor-pointer">
+              ${gifted ? '今日已贈' : '🎁 贈星塵'}
+            </button>
+            <button data-challenge-id="${f.user_id}" class="px-2.5 py-1.5 rounded-lg text-[11px] font-black bg-rose-600 text-white cursor-pointer">
+              ⚔️ 切磋
+            </button>
+            <button data-remove-friend="${f.user_id}" class="px-2 py-1.5 rounded-lg text-[11px] font-bold bg-slate-800 text-slate-400 cursor-pointer">✕</button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function renderArenaPanel() {
+    document.getElementById('myArenaPointsDisplay').textContent = localStorage.getItem('star_evo_arena_points') || '1000';
+    document.getElementById('myArenaCpDisplay').textContent = String(calcCombatPower());
+    document.getElementById('myArenaWinsDisplay').textContent = localStorage.getItem('star_evo_arena_wins') || '0';
+
+    const box = document.getElementById('arenaOpponentsContainer');
+    if (!box) return;
+    const all = await fetchAllProfiles('combat_power');
+    const opponents = all.filter(p => !currentUser || p.user_id !== currentUser.id);
+    box.innerHTML = opponents.map(opp => `
+      <div class="p-3 rounded-xl bg-slate-900/90 border border-rose-500/30 flex items-center justify-between gap-2">
+        <div>
+          <div class="text-xs font-black text-white">${opp.nickname || opp.email}</div>
+          <div class="text-[11px] text-slate-400">Lv.${opp.level || 1} · 飛船 ${opp.stage || 1}階 · 積分 ${opp.arena_points || 1000}</div>
+        </div>
+        <div class="flex items-center gap-3">
+          <div class="text-xs font-black text-amber-300">⚡ ${opp.combat_power || 100}</div>
+          <button data-challenge-id="${opp.user_id}" class="px-3 py-1.5 rounded-xl text-xs font-black bg-gradient-to-r from-rose-600 to-amber-600 text-white shadow cursor-pointer">
+            ⚔️ 開戰
+          </button>
+        </div>
+      </div>
+    `).join('');
+  }
+
+  function switchHubTab(tabName) {
+    document.querySelectorAll('.hub-tab-btn').forEach(btn => {
+      const active = btn.getAttribute('data-hub-tab') === tabName;
+      btn.className = `hub-tab-btn px-3 py-1.5 rounded-xl text-xs font-black cursor-pointer ${active ? 'bg-amber-500 text-slate-950' : 'bg-slate-800 text-slate-300'}`;
+    });
+    document.getElementById('tabPanelLeaderboard')?.classList.toggle('hidden', tabName !== 'leaderboard');
+    document.getElementById('tabPanelFriends')?.classList.toggle('hidden', tabName !== 'friends');
+    document.getElementById('tabPanelArena')?.classList.toggle('hidden', tabName !== 'arena');
+
+    if (tabName === 'leaderboard') renderLeaderboardPanel();
+    if (tabName === 'friends') renderFriendsPanel();
+    if (tabName === 'arena') renderArenaPanel();
+  }
+
+  function openSocialHub(defaultTab) {
+    pauseGameForModal();
+    document.getElementById('socialArenaModal')?.classList.remove('hidden');
+    refreshAuthUI();
+    switchHubTab(defaultTab);
+  }
+
+  document.getElementById('btnOpenLeaderboard')?.addEventListener('click', () => openSocialHub('leaderboard'));
+  document.getElementById('btnOpenFriends')?.addEventListener('click', () => openSocialHub('friends'));
+  document.getElementById('btnOpenArena')?.addEventListener('click', () => openSocialHub('arena'));
+  document.getElementById('btnCloseSocialHub')?.addEventListener('click', () => {
+    document.getElementById('socialArenaModal')?.classList.add('hidden');
+    resumeGameAfterModal();
+  });
+
+  document.querySelectorAll('.hub-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => switchHubTab(btn.getAttribute('data-hub-tab')));
+  });
+
+  document.querySelectorAll('.lb-sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      currentLbSort = btn.getAttribute('data-lb-sort');
+      document.querySelectorAll('.lb-sort-btn').forEach(b => {
+        const active = b.getAttribute('data-lb-sort') === currentLbSort;
+        b.className = `lb-sort-btn px-2.5 py-1 rounded-lg text-xs font-bold border cursor-pointer ${active ? 'bg-amber-500/20 border-amber-400 text-amber-300' : 'bg-slate-800 border-slate-700 text-slate-300'}`;
+      });
+      renderLeaderboardPanel();
+    });
+  });
+
+  document.getElementById('btnRefreshLeaderboard')?.addEventListener('click', renderLeaderboardPanel);
+  document.getElementById('btnRefreshArena')?.addEventListener('click', renderArenaPanel);
+
+  document.getElementById('btnCopyMyEmail')?.addEventListener('click', () => {
+    if (!currentUser?.email) return showSocialBanner('⚠️ 請先登入帳號後再複製搜尋信箱');
+    navigator.clipboard?.writeText(currentUser.email);
+    showSocialBanner(`✅ 已複製你的指揮官帳號：${currentUser.email}`);
+  });
+
+  document.getElementById('btnSearchFriend')?.addEventListener('click', async () => {
+    const q = document.getElementById('friendSearchInput').value.trim();
+    const resBox = document.getElementById('friendSearchResults');
+    if (!q || !resBox) return;
+    resBox.innerHTML = '<div class="text-xs text-slate-400">🔍 搜尋中...</div>';
+    let found = BUILTIN_RIVALS.filter(b => b.nickname.toLowerCase().includes(q.toLowerCase()) || b.email.toLowerCase().includes(q.toLowerCase()));
+    if (sbClient && tableReady) {
+      const { data } = await sbClient
+        .from('player_profiles')
+        .select('*')
+        .or(`email.ilike.%${q}%,nickname.ilike.%${q}%`)
+        .limit(8);
+      if (Array.isArray(data)) found = [...data, ...found];
+    }
+    if (found.length === 0) {
+      resBox.innerHTML = '<div class="text-xs text-rose-300">找不到符合的指揮官，請確認對方是否已登入遊戲</div>';
+      return;
+    }
+    resBox.innerHTML = found.map(p => `
+      <div class="p-2.5 rounded-xl bg-slate-800/90 border border-emerald-500/40 flex items-center justify-between">
+        <div>
+          <div class="text-xs font-black text-white">${p.nickname || p.email}</div>
+          <div class="text-[10px] text-slate-400">Lv.${p.level || 1} · 戰力 ⚡${p.combat_power || 100}</div>
+        </div>
+        <button data-add-friend="${p.user_id}" class="px-3 py-1 rounded-lg bg-emerald-600 text-white text-xs font-black cursor-pointer">➕ 加好友</button>
+      </div>
+    `).join('');
+    found.forEach(p => {
+      if (!cachedProfiles.some(c => c.user_id === p.user_id)) cachedProfiles.push(p);
+    });
+  });
+
+  // 委派處理加好友、贈送星塵、移除好友與發起競技場挑戰
+  document.getElementById('socialArenaModal')?.addEventListener('click', (e) => {
+    const addId = e.target.getAttribute('data-add-friend');
+    if (addId) {
+      const target = cachedProfiles.find(p => p.user_id === addId);
+      if (target) addFriendByProfile(target);
+      return;
+    }
+    const giftId = e.target.getAttribute('data-gift-friend');
+    if (giftId) {
+      const todayKey = new Date().toISOString().slice(0, 10);
+      const key = `star_gift_${todayKey}_${giftId}`;
+      if (localStorage.getItem(key) === '1') return;
+      localStorage.setItem(key, '1');
+      if (typeof player !== 'undefined' && typeof player.stardust === 'number') {
+        player.stardust += 500;
+        if (typeof updateHud === 'function') updateHud();
+      }
+      showSocialBanner('🎁 互贈星塵成功！你獲得了 +500 星塵獎勵！');
+      renderFriendsPanel();
+      return;
+    }
+    const remId = e.target.getAttribute('data-remove-friend');
+    if (remId) {
+      const next = getLocalFriends().filter(f => f.user_id !== remId);
+      localStorage.setItem('star_evo_friends', JSON.stringify(next));
+      syncCloudSilently();
+      renderFriendsPanel();
+      return;
+    }
+    const duelId = e.target.getAttribute('data-challenge-id');
+    if (duelId) {
+      const opp = cachedProfiles.find(p => p.user_id === duelId) || BUILTIN_RIVALS[0];
+      startArenaDuel(opp);
+    }
+  });
+
+  // --------------------------------------------------------------------------
+  // 七、1v1 星際競技場即時飛船決鬥引擎（獨立 60FPS 畫布，零干擾主線關卡）
+  // --------------------------------------------------------------------------
+  let duelAnimId = null;
+  function startArenaDuel(opponent) {
+    document.getElementById('socialArenaModal')?.classList.add('hidden');
+    const overlay = document.getElementById('arenaDuelOverlay');
+    const resultCard = document.getElementById('arenaResultCard');
+    const canvas = document.getElementById('arenaCanvas');
+    if (!overlay || !canvas) return;
+
+    resultCard?.classList.add('hidden');
+    overlay.classList.remove('hidden');
+
+    const myName = currentUser?.email ? currentUser.email.split('@')[0] : '我方指揮官';
+    const myCp = calcCombatPower();
+    const myStage = typeof player !== 'undefined' ? (Number(player.stage) || 1) : 1;
+    const oppName = opponent.nickname || opponent.email || '星際對手';
+    const oppCp = Number(opponent.combat_power) || 1000;
+    const oppStage = Number(opponent.stage) || 1;
+
+    document.getElementById('duelMyName').textContent = `${myName} (⚡${myCp})`;
+    document.getElementById('duelOppName').textContent = `${oppName} (⚡${oppCp})`;
+
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = Math.max(320, rect.width);
+    canvas.height = Math.max(420, rect.height);
+    const ctx = canvas.getContext('2d');
+
+    const me = {
+      x: canvas.width * 0.5,
+      y: canvas.height * 0.78,
+      hp: 1000 + myCp * 0.6,
+      maxHp: 1000 + myCp * 0.6,
+      dmg: 28 + myCp * 0.025,
+      cd: 0
+    };
+    const foe = {
+      x: canvas.width * 0.5,
+      y: canvas.height * 0.2,
+      vx: 150,
+      hp: 1000 + oppCp * 0.6,
+      maxHp: 1000 + oppCp * 0.6,
+      dmg: 22 + oppCp * 0.022,
+      cd: 0
+    };
+
+    const myShots = [];
+    const foeShots = [];
+    let timeLeft = 60;
+    let lastTs = performance.now();
+    let ended = false;
+
+    function moveMe(clientX, clientY) {
+      const r = canvas.getBoundingClientRect();
+      me.x = Math.max(24, Math.min(canvas.width - 24, clientX - r.left));
+      me.y = Math.max(canvas.height * 0.45, Math.min(canvas.height - 30, clientY - r.top));
+    }
+    canvas.onpointermove = (e) => moveMe(e.clientX, e.clientY);
+    canvas.onpointerdown = (e) => moveMe(e.clientX, e.clientY);
+
+    function finishDuel(win) {
+      if (ended) return;
+      ended = true;
+      if (duelAnimId) cancelAnimationFrame(duelAnimId);
+
+      const curPts = Number(localStorage.getItem('star_evo_arena_points') || 1000);
+      const curWins = Number(localStorage.getItem('star_evo_arena_wins') || 0);
+      if (win) {
+        localStorage.setItem('star_evo_arena_points', String(curPts + 25));
+        localStorage.setItem('star_evo_arena_wins', String(curWins + 1));
+        if (typeof player !== 'undefined' && typeof player.stardust === 'number') {
+          player.stardust += 1500;
+          if (typeof updateHud === 'function') updateHud();
+        }
+        document.getElementById('arenaResultTitle').textContent = '🏆 競技場大獲全勝！';
+        document.getElementById('arenaResultTitle').className = 'text-2xl font-black text-amber-300';
+        document.getElementById('arenaResultDesc').innerHTML = `你擊敗了 <strong>${oppName}</strong>！<br/>獲得 <span class="text-emerald-300 font-bold">+25 競技積分</span> 與 <span class="text-amber-300 font-bold">+1,500 星塵</span>`;
+        syncCloudSilently();
+      } else {
+        localStorage.setItem('star_evo_arena_points', String(Math.max(0, curPts - 10)));
+        document.getElementById('arenaResultTitle').textContent = '💥 決鬥惜敗';
+        document.getElementById('arenaResultTitle').className = 'text-2xl font-black text-rose-400';
+        document.getElementById('arenaResultDesc').innerHTML = `對手 <strong>${oppName}</strong> 火力強大！<br/>繼續升級飛船與裝備再來挑戰吧（積分 -10）`;
+        syncCloudSilently();
+      }
+      resultCard?.classList.remove('hidden');
+    }
+
+    function drawShip(x, y, color, core, isEnemy, stageNum) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (isEnemy) ctx.rotate(Math.PI);
+      const scale = 1 + Math.min(stageNum, 12) * 0.04;
+      ctx.scale(scale, scale);
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.moveTo(0, -22);
+      ctx.lineTo(18, 16);
+      ctx.lineTo(0, 8);
+      ctx.lineTo(-18, 16);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(0, -2, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function duelLoop(now) {
+      if (ended) return;
+      const dt = Math.min(0.05, (now - lastTs) / 1000);
+      lastTs = now;
+
+      timeLeft -= dt;
+      if (timeLeft <= 0) {
+        finishDuel((me.hp / me.maxHp) >= (foe.hp / foe.maxHp));
+        return;
+      }
+
+      // 對手 AI 移動與射擊
+      foe.x += foe.vx * dt;
+      if (foe.x < 40 || foe.x > canvas.width - 40) foe.vx *= -1;
+      foe.y = canvas.height * 0.18 + Math.sin(now * 0.0025) * 24;
+
+      me.cd -= dt;
+      if (me.cd <= 0) {
+        me.cd = 0.16;
+        const spread = myStage >= 6 ? [-0.14, 0, 0.14] : (myStage >= 3 ? [-0.08, 0.08] : [0]);
+        spread.forEach(ang => {
+          myShots.push({ x: me.x, y: me.y - 20, vx: Math.sin(ang) * 520, vy: -Math.cos(ang) * 520 });
+        });
+      }
+
+      foe.cd -= dt;
+      if (foe.cd <= 0) {
+        foe.cd = 0.42;
+        const aim = Math.atan2(me.y - foe.y, me.x - foe.x);
+        const fan = oppStage >= 5 ? [-0.18, 0, 0.18] : [-0.08, 0.08];
+        fan.forEach(off => {
+          foeShots.push({ x: foe.x, y: foe.y + 20, vx: Math.cos(aim + off) * 340, vy: Math.sin(aim + off) * 340 });
+        });
+      }
+
+      // 繪製背景
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.15)';
+      ctx.beginPath();
+      ctx.moveTo(0, canvas.height * 0.43);
+      ctx.lineTo(canvas.width, canvas.height * 0.43);
+      ctx.stroke();
+
+      // 更新子彈與碰撞
+      ctx.fillStyle = '#38bdf8';
+      for (let i = myShots.length - 1; i >= 0; i--) {
+        const s = myShots[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        ctx.fillRect(s.x - 2.5, s.y - 8, 5, 14);
+        if (Math.hypot(s.x - foe.x, s.y - foe.y) < 24) {
+          foe.hp -= me.dmg;
+          myShots.splice(i, 1);
+        } else if (s.y < -20) {
+          myShots.splice(i, 1);
+        }
+      }
+
+      ctx.fillStyle = '#fb7185';
+      for (let i = foeShots.length - 1; i >= 0; i--) {
+        const s = foeShots[i];
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, 5, 0, Math.PI * 2);
+        ctx.fill();
+        if (Math.hypot(s.x - me.x, s.y - me.y) < 20) {
+          me.hp -= foe.dmg;
+          foeShots.splice(i, 1);
+        } else if (s.y > canvas.height + 20) {
+          foeShots.splice(i, 1);
+        }
+      }
+
+      drawShip(foe.x, foe.y, '#f43f5e', '#fde047', true, oppStage);
+      drawShip(me.x, me.y, '#10b981', '#e0f2fe', false, myStage);
+
+      // 更新血條與倒數
+      const myPct = Math.max(0, Math.round((me.hp / me.maxHp) * 100));
+      const foePct = Math.max(0, Math.round((foe.hp / foe.maxHp) * 100));
+      document.getElementById('duelMyHpBar').style.width = `${myPct}%`;
+      document.getElementById('duelMyHpText').textContent = `${myPct}%`;
+      document.getElementById('duelOppHpBar').style.width = `${foePct}%`;
+      document.getElementById('duelOppHpText').textContent = `${foePct}%`;
+      document.getElementById('duelTimerText').textContent = `${Math.ceil(timeLeft)}s`;
+
+      if (foe.hp <= 0) return finishDuel(true);
+      if (me.hp <= 0) return finishDuel(false);
+
+      duelAnimId = requestAnimationFrame(duelLoop);
+    }
+
+    document.getElementById('btnQuitArenaDuel').onclick = () => {
+      ended = true;
+      if (duelAnimId) cancelAnimationFrame(duelAnimId);
+      overlay.classList.add('hidden');
+      openSocialHub('arena');
+    };
+    document.getElementById('btnCloseArenaResult').onclick = () => {
+      overlay.classList.add('hidden');
+      openSocialHub('arena');
+    };
+
+    duelAnimId = requestAnimationFrame(duelLoop);
+  }
 })();
+
 
 
   window.onload = () => {
