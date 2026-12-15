@@ -4001,15 +4001,17 @@
     try { if (typeof saveProgress === 'function') saveProgress(); } catch (e) {}
     try { if (typeof saveGachaState === 'function') saveGachaState(); } catch (e) {}
 
-    const localStorageDump = {};
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && !k.startsWith('sb-') && k !== LOCAL_FULL_SAVE_KEY) {
-          localStorageDump[k] = localStorage.getItem(k);
-        }
+      const localStorageDump = {};
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith('star_evo_') && k !== LOCAL_FULL_SAVE_KEY) {
+        const v = localStorage.getItem(k);
+        if (v && v.length < 30000) localStorageDump[k] = v;
       }
-    } catch (e) {}
+    }
+  } catch (e) {}
+
 
     let gachaRaw = null;
     try { gachaRaw = JSON.parse(localStorage.getItem('star_evo_gacha_save_v1')); } catch (e) {}
@@ -4117,8 +4119,11 @@
   let currentUser = null;
   let tableReady = true;
 
-  async function syncPublicProfile() {
-    if (!sbClient || !currentUser) return;
+  let isCloudSyncing = false;
+async function syncPublicProfile() {
+  if (!sbClient || !currentUser || isCloudSyncing) return false;
+  isCloudSyncing = true;
+  try {
     const saveObj = collectGameSaveData();
     const maxW = Math.max(
       Number(saveObj.globals?.maxWave || 1),
@@ -4143,18 +4148,25 @@
       updated_at: new Date().toISOString()
     };
     const { error } = await sbClient.from('player_profiles').upsert(payload, { onConflict: 'user_id' });
-    if (error) {
-      tableReady = false;
-    } else {
-      tableReady = true;
-    }
+    tableReady = !error;
+    return !error;
+  } catch (err) {
+    console.warn('Cloud sync error:', err);
+    return false;
+  } finally {
+    isCloudSyncing = false;
   }
+}
+
 
   function bootSupabase() {
     try {
       if (SUPABASE_URL && SUPABASE_URL.startsWith('http') && SUPABASE_ANON_KEY && window.supabase) {
-        sbClient = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim());
-        sbClient.auth.getSession().then(({ data }) => {
+              sbClient = window.supabase.createClient(SUPABASE_URL.trim(), SUPABASE_ANON_KEY.trim(), {
+        global: { fetch: (url, opts) => fetch(url, { ...opts, keepalive: true }) }
+      });
+      sbClient.auth.getSession().then(({ data }) => {
+
           currentUser = data?.session?.user || null;
           refreshAuthUI();
           if (currentUser) syncPublicProfile();
@@ -4401,18 +4413,38 @@
     }
   }
 
+  function showSyncToast(text) {
+    let el = document.getElementById('cloudSyncToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'cloudSyncToast';
+      el.style.cssText = 'position:fixed;top:14px;right:14px;z-index:99999;background:rgba(15,23,42,0.88);color:#38bdf8;border:1px solid rgba(56,189,248,0.4);padding:6px 12px;border-radius:8px;font-size:12px;pointer-events:none;transition:opacity 0.3s;';
+      document.body.appendChild(el);
+    }
+    el.textContent = text;
+    el.style.opacity = '1';
+    clearTimeout(el._t);
+    el._t = setTimeout(() => { el.style.opacity = '0'; }, 2200);
+  }
+
   async function syncCloudSilently() {
     autoSaveAndGuardReset();
-    if (!sbClient || !currentUser) return;
+    if (!sbClient || !currentUser) {
+      showSyncToast('⚠️ 未登入帳號，僅本地自動存檔');
+      return;
+    }
     try {
       const saveObj = collectGameSaveData();
-      const { data } = await sbClient.auth.updateUser({ data: { star_evo_save: saveObj } });
+      const slimSave = { ...saveObj, localStorageDump: {} };
+      const { data } = await sbClient.auth.updateUser({ data: { star_evo_save: slimSave } });
       if (data?.user) currentUser = data.user;
-      await syncPublicProfile();
+      const ok = await syncPublicProfile();
       const syncEl = document.getElementById('authLastSync');
       if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
+      showSyncToast(ok ? '☁️ 進度已自動同步雲端' : '⚠️ 雲端同步異常，已保留本地存檔');
     } catch (e) {}
   }
+
 
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') syncCloudSilently();
@@ -4493,17 +4525,28 @@
     }
   });
 
-  document.getElementById('btnCloudSave')?.addEventListener('click', async () => {
-    if (!sbClient || !currentUser) return;
-    showAuthMsg('⏳ 正在上傳全進度並更新排行榜戰績...');
-    const saveObj = collectGameSaveData();
-    const { data, error } = await sbClient.auth.updateUser({ data: { star_evo_save: saveObj } });
-    if (error) return showAuthMsg(`上傳失敗：${error.message}`, true);
-    currentUser = data.user;
-    await syncPublicProfile();
-    const syncEl = document.getElementById('authLastSync');
-    if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
-    showAuthMsg('✅ 等級、所有升級項目、關卡與排行榜戰績已更新！');
+  document.getElementById('btnCloudSave')?.addEventListener('click', async (e) => {
+    e.preventDefault();
+    const btn = e.currentTarget;
+    if (!sbClient || !currentUser || btn.disabled) return;
+    btn.disabled = true;
+    try {
+      showAuthMsg('⏳ 正在上傳全進度並更新排行榜戰績...');
+      const saveObj = collectGameSaveData();
+      const slimSave = { ...saveObj, localStorageDump: {} };
+      const { data, error } = await sbClient.auth.updateUser({ data: { star_evo_save: slimSave } });
+      if (error) return showAuthMsg(`上傳失敗：${error.message}`, true);
+      if (data?.user) currentUser = data.user;
+      await syncPublicProfile();
+      const syncEl = document.getElementById('authLastSync');
+      if (syncEl) syncEl.textContent = `雲端同步：${saveObj.savedAt}`;
+      showAuthMsg('✅ 等級、所有升級項目、關卡與排行榜戰績已更新！');
+      showSyncToast('☁️ 已手動同步至雲端');
+    } catch (err) {
+      showAuthMsg(`上傳發生異常：${err?.message || '請稍後再試'}`, true);
+    } finally {
+      btn.disabled = false;
+    }
   });
 
   document.getElementById('btnCloudLoad')?.addEventListener('click', async () => {
