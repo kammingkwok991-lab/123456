@@ -5070,6 +5070,34 @@
   }
 })();
 
+  // 玩家切換畫面、鎖屏、關閉分頁或每 30 秒自動上傳雲端存檔
+  let lastCloudLeaveSync = 0;
+  function triggerAutoCloudSync() {
+    const now = Date.now();
+    if (now - lastCloudLeaveSync < 3000) return; // 3 秒內不重複觸發
+    lastCloudLeaveSync = now;
+    if (typeof syncPublicProfile === 'function') {
+      syncPublicProfile();
+    }
+  }
+
+  // 手機／iPad 切背景、鎖屏、切換分頁時觸發（最可靠）
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') {
+      triggerAutoCloudSync();
+    }
+  });
+
+  // 關閉分頁或離開網頁時觸發
+  window.addEventListener('pagehide', triggerAutoCloudSync);
+  window.addEventListener('beforeunload', triggerAutoCloudSync);
+
+  // 遊玩期間每 30 秒背景自動同步一次，防止突然閃退掉檔
+  setInterval(() => {
+    if (document.visibilityState === 'visible') {
+      triggerAutoCloudSync();
+    }
+  }, 30000);
 
 
   window.onload = () => {
